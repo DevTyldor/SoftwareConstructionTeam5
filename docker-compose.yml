@@ -16,5 +16,17 @@ services:
       timeout: 5s
       retries: 30
 
+  api:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    environment:
+      DATABASE_URL: postgresql://cargohub:cargohub@db:5432/cargohub
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   db-data:
