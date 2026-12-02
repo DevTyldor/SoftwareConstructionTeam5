@@ -35,8 +35,8 @@ app.include_router(shipments.router)
 
 # FastAPI geeft standaard 422 maar onze API geeft 400
 @app.exception_handler(RequestValidationError)
-def validation_error(request: Request, exc: RequestValidationError):
-    content = jsonable_encoder({"detail": exc.errors()})
+def validation_error(request: Request, error: RequestValidationError):
+    content = jsonable_encoder({"detail": error.errors()})
     return JSONResponse(status_code=400, content=content)
 
 # Voor de pipeline, dan weet ie of een request klaar is en door kan

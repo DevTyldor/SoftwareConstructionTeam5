@@ -14,5 +14,5 @@ if not DATABASE_URL:
 
 
 def get_connection():
-    with psycopg.connect(DATABASE_URL, row_factory=dict_row) as connection:
+    with psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=5) as connection:
         yield connection
