@@ -17,7 +17,6 @@ def created_ids(_data):
     # Tests add the IDs they might create; they are deleted after the test, even if it fails
     ids = []
     yield ids
-    # Tests add the IDs they create to this list; after each test they are deleted, even if it failed
     for shipment_id in ids:
         requests.delete(
             _data["url"] + f"shipments/{shipment_id}",
