@@ -81,7 +81,7 @@ jobs: # Linter
       TEST_PATH: tests/integration
       # used by psql
       PGHOST: localhost
-      PGUSER: caregohub
+      PGUSER: cargohub
       PGPASSWORD: cargohub
       PGDATABASE: cargohub
       # used by the API to connect to the db
