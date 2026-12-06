@@ -75,19 +75,42 @@ jobs: # Linter
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
+    env: 
+      API_KEY: ${{ secrets.API_KEY }}
+      API_BASE_URL: "http://localhost:3000/api/v1"
+      TEST_PATH: tests/integration
+      # used by psql
       PGHOST: localhost
-      PGUSER: cargohub
+      PGUSER: caregohub
       PGPASSWORD: cargohub
       PGDATABASE: cargohub
+      # used by the API to connect to the db
+      DATABASE_URL: postgresql://cargohub:cargohub@localhost:5432/cargohub
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
-
-      # on error stop, without it psql ignores sql errors and continues, which is not what we want
-      - name: Seed database
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      # ON_ERROR_STOP without it psql ignores the errors
+      - name: Seed the database
         run: psql -v ON_ERROR_STOP=1 -f db/schema.sql
-
-      # check if the seeding loaded data
-      - name: Check if seeding worked
-        run: psql -c "\dt" -d cargohub
+      - name: Start API server
+        run : |
+          nohup python api/main.py > server.log 2>&1 &
+          for attempt in {1..15}; do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -H "API_KEY: $API_KEY" "$API_BASE_URL/clients/1" || true)
+            if [ "$STATUS" != "000" ]; then
+              echo "Server is up and running, nice!"
+              exit 0
+            fi
+            echo "Attempt $attempt: HTTP $STATUS"
+            sleep 1
+          done
+          echo "Server failed to start. Check server.log for details."
+          cat server.log
+          exit 1
