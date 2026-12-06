@@ -12,37 +12,6 @@ def _data():
     }
 
 
-@pytest.fixture
-def created_ids(_data):
-    # Tests add the IDs they might create; they are deleted after the test, even if it fails
-    ids = []
-    yield ids
-    # Tests add the IDs they create to this list; after each test they are deleted, even if it failed
-    for shipment_id in ids:
-        requests.delete(
-            _data["url"] + f"shipments/{shipment_id}",
-            headers={"API_KEY": _data["api_key"]},
-        )
-
-
-def make_shipment(shipment_id, **changes):
-    shipment = {
-        "id": shipment_id,
-        "reference": f"SHP-{shipment_id:06d}",
-        "order_id": 4854,
-        "shipment_date": "2026-04-04T14:03:45Z",
-        "shipment_type": "Outgoing",
-        "shipment_status": "Delivered",
-        "carrier_name": "DSV",
-        "shipping_method": "Standard",
-        "payment_type": "Automated",
-        "created_at": "2026-04-04T14:03:45Z",
-        "updated_at": "2026-04-05T21:21:08Z",
-    }
-    shipment.update(changes)
-    return shipment
-
-
 # Happy flow
 
 
@@ -88,13 +57,26 @@ def test_get_shipment_items(_data):
     assert type(response.json()) == list
 
 
-def test_post_shipment_then_get(_data, created_ids):
+def test_post_shipment_then_get(_data):
     url = _data["url"] + "shipments"
-    created_ids.append(99990)
+
+    new_shipment = {
+        "id": 99990,
+        "reference": "SHP-099990",
+        "order_id": 4854,
+        "shipment_date": "2026-04-04T14:03:45Z",
+        "shipment_type": "Outgoing",
+        "shipment_status": "Delivered",
+        "carrier_name": "DSV",
+        "shipping_method": "Standard",
+        "payment_type": "Automated",
+        "created_at": "2026-04-04T14:03:45Z",
+        "updated_at": "2026-04-05T21:21:08Z",
+    }
 
     response = requests.post(
         url,
-        json=make_shipment(99990),
+        json=new_shipment,
         headers={"API_KEY": _data["receiving_key"]},
     )
 
@@ -112,11 +94,22 @@ def test_post_shipment_then_get(_data, created_ids):
     assert response.json()["carrier_name"] == "DSV"
 
 
-def test_put_shipment_then_get(_data, created_ids):
+def test_put_shipment_then_get(_data):
     url = _data["url"] + "shipments"
-    created_ids.append(99991)
 
-    new_shipment = make_shipment(99991)
+    new_shipment = {
+        "id": 99991,
+        "reference": "SHP-099991",
+        "order_id": 4854,
+        "shipment_date": "2026-04-04T14:03:45Z",
+        "shipment_type": "Outgoing",
+        "shipment_status": "Delivered",
+        "carrier_name": "DSV",
+        "shipping_method": "Standard",
+        "payment_type": "Automated",
+        "created_at": "2026-04-04T14:03:45Z",
+        "updated_at": "2026-04-05T21:21:08Z",
+    }
 
     response = requests.post(
         url,
@@ -213,7 +206,19 @@ def test_get_shipment_wrong_path(_data):
 def test_put_shipment_negative_id(_data):
     url = _data["url"] + "shipments/-1"
 
-    updated_shipment = make_shipment(-1, reference="SHP-000000")
+    updated_shipment = {
+        "id": -1,
+        "reference": "SHP-000000",
+        "order_id": 4854,
+        "shipment_date": "2026-04-04T14:03:45Z",
+        "shipment_type": "Outgoing",
+        "shipment_status": "Delivered",
+        "carrier_name": "DSV",
+        "shipping_method": "Standard",
+        "payment_type": "Automated",
+        "created_at": "2026-04-04T14:03:45Z",
+        "updated_at": "2026-04-05T21:21:08Z",
+    }
 
     response = requests.put(
         url,
@@ -227,11 +232,22 @@ def test_put_shipment_negative_id(_data):
 # Validation flow
 
 
-def test_post_shipment_id_is_string(_data, created_ids):
+def test_post_shipment_id_is_string(_data):
     url = _data["url"] + "shipments"
-    created_ids.append(99992)
 
-    new_shipment = make_shipment(99992, id="99992")
+    new_shipment = {
+        "id": "99992",
+        "reference": "SHP-099992",
+        "order_id": 4854,
+        "shipment_date": "2026-04-04T14:03:45Z",
+        "shipment_type": "Outgoing",
+        "shipment_status": "Delivered",
+        "carrier_name": "DSV",
+        "shipping_method": "Standard",
+        "payment_type": "Automated",
+        "created_at": "2026-04-04T14:03:45Z",
+        "updated_at": "2026-04-05T21:21:08Z",
+    }
 
     response = requests.post(
         url,
@@ -243,11 +259,22 @@ def test_post_shipment_id_is_string(_data, created_ids):
     assert response.status_code == 400
 
 
-def test_post_shipment_order_id_wrong_type(_data, created_ids):
+def test_post_shipment_order_id_wrong_type(_data):
     url = _data["url"] + "shipments"
-    created_ids.append(99993)
 
-    new_shipment = make_shipment(99993, order_id="geen nummer")
+    new_shipment = {
+        "id": 99993,
+        "reference": "SHP-099993",
+        "order_id": "geen nummer",
+        "shipment_date": "2026-04-04T14:03:45Z",
+        "shipment_type": "Outgoing",
+        "shipment_status": "Delivered",
+        "carrier_name": "DSV",
+        "shipping_method": "Standard",
+        "payment_type": "Automated",
+        "created_at": "2026-04-04T14:03:45Z",
+        "updated_at": "2026-04-05T21:21:08Z",
+    }
 
     response = requests.post(
         url,
@@ -259,11 +286,22 @@ def test_post_shipment_order_id_wrong_type(_data, created_ids):
     assert response.status_code == 400
 
 
-def test_post_shipment_order_does_not_exist(_data, created_ids):
+def test_post_shipment_order_does_not_exist(_data):
     url = _data["url"] + "shipments"
-    created_ids.append(99994)
 
-    new_shipment = make_shipment(99994, order_id=999999)
+    new_shipment = {
+        "id": 99994,
+        "reference": "SHP-099994",
+        "order_id": 999999,
+        "shipment_date": "2026-04-04T14:03:45Z",
+        "shipment_type": "Outgoing",
+        "shipment_status": "Delivered",
+        "carrier_name": "DSV",
+        "shipping_method": "Standard",
+        "payment_type": "Automated",
+        "created_at": "2026-04-04T14:03:45Z",
+        "updated_at": "2026-04-05T21:21:08Z",
+    }
 
     response = requests.post(
         url,
@@ -275,11 +313,22 @@ def test_post_shipment_order_does_not_exist(_data, created_ids):
     assert response.status_code == 400
 
 
-def test_post_shipment_invalid_date(_data, created_ids):
+def test_post_shipment_invalid_date(_data):
     url = _data["url"] + "shipments"
-    created_ids.append(99995)
 
-    new_shipment = make_shipment(99995, shipment_date="geen datum")
+    new_shipment = {
+        "id": 99995,
+        "reference": "SHP-099995",
+        "order_id": 4854,
+        "shipment_date": "geen datum",
+        "shipment_type": "Outgoing",
+        "shipment_status": "Delivered",
+        "carrier_name": "DSV",
+        "shipping_method": "Standard",
+        "payment_type": "Automated",
+        "created_at": "2026-04-04T14:03:45Z",
+        "updated_at": "2026-04-05T21:21:08Z",
+    }
 
     response = requests.post(
         url,
@@ -290,21 +339,11 @@ def test_post_shipment_invalid_date(_data, created_ids):
     assert response.status_code == 400
 
 
-def test_put_shipment_partial_body(_data, created_ids):
-    url = _data["url"] + "shipments"
-    created_ids.append(99998)
-
-    # Own test shipment, so the real shipment 6132 stays untouched
-    response = requests.post(
-        url,
-        json=make_shipment(99998),
-        headers={"API_KEY": _data["receiving_key"]},
-    )
-
-    assert response.status_code == 201
+def test_put_shipment_partial_body(_data):
+    url = _data["url"] + "shipments/6132"
 
     response = requests.put(
-        url + "/99998",
+        url,
         json={"carrier_name": "DHL"},
         headers={"API_KEY": _data["receiving_key"]},
     )
@@ -360,9 +399,8 @@ def test_post_shipment_without_body(_data):
     assert response.status_code == 400
 
 
-def test_post_shipment_broken_json(_data, created_ids):
+def test_post_shipment_broken_json(_data):
     url = _data["url"] + "shipments"
-    created_ids.append(99996)
 
     broken_json = '{"id": 99996, "reference": '
 
@@ -381,7 +419,19 @@ def test_post_shipment_broken_json(_data, created_ids):
 def test_put_shipment_id_not_a_number(_data):
     url = _data["url"] + "shipments/abc"
 
-    updated_shipment = make_shipment(6132)
+    updated_shipment = {
+        "id": 6132,
+        "reference": "SHP-006132",
+        "order_id": 4854,
+        "shipment_date": "2026-04-04T14:03:45Z",
+        "shipment_type": "Outgoing",
+        "shipment_status": "Delivered",
+        "carrier_name": "DSV",
+        "shipping_method": "Standard",
+        "payment_type": "Automated",
+        "created_at": "2026-04-04T14:03:45Z",
+        "updated_at": "2026-04-05T21:21:08Z",
+    }
 
     response = requests.put(
         url,
@@ -409,42 +459,22 @@ def test_put_shipment_broken_json(_data):
     assert response.status_code == 400
 
 
-def test_put_shipment_orders_without_body(_data, created_ids):
-    url = _data["url"] + "shipments"
-    created_ids.append(99999)
-
-    # Own test shipment, so a wrongly accepted request cannot change shipment 6132
-    response = requests.post(
-        url,
-        json=make_shipment(99999),
-        headers={"API_KEY": _data["receiving_key"]},
-    )
-
-    assert response.status_code == 201
+def test_put_shipment_orders_without_body(_data):
+    url = _data["url"] + "shipments/6132/orders"
 
     response = requests.put(
-        url + "/99999/orders",
+        url,
         headers={"API_KEY": _data["receiving_key"]},
     )
 
     assert response.status_code == 400
 
 
-def test_put_shipment_items_without_body(_data, created_ids):
-    url = _data["url"] + "shipments"
-    created_ids.append(99989)
-
-    # Own test shipment, so a wrongly accepted request cannot change shipment 6132
-    response = requests.post(
-        url,
-        json=make_shipment(99989),
-        headers={"API_KEY": _data["receiving_key"]},
-    )
-
-    assert response.status_code == 201
+def test_put_shipment_items_without_body(_data):
+    url = _data["url"] + "shipments/6132/items"
 
     response = requests.put(
-        url + "/99989/items",
+        url,
         headers={"API_KEY": _data["receiving_key"]},
     )
 
@@ -486,11 +516,24 @@ def test_get_shipment_items_without_api_key(_data):
     assert response.status_code == 401
 
 
-def test_post_shipment_without_api_key(_data, created_ids):
+def test_post_shipment_without_api_key(_data):
     url = _data["url"] + "shipments"
-    created_ids.append(99997)
 
-    response = requests.post(url, json=make_shipment(99997))
+    new_shipment = {
+        "id": 99997,
+        "reference": "SHP-099997",
+        "order_id": 4854,
+        "shipment_date": "2026-04-04T14:03:45Z",
+        "shipment_type": "Outgoing",
+        "shipment_status": "Delivered",
+        "carrier_name": "DSV",
+        "shipping_method": "Standard",
+        "payment_type": "Automated",
+        "created_at": "2026-04-04T14:03:45Z",
+        "updated_at": "2026-04-05T21:21:08Z",
+    }
+
+    response = requests.post(url, json=new_shipment)
 
     assert response.status_code == 401
 
