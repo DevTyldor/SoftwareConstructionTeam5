@@ -7,7 +7,7 @@ class TransferItem(SQLModel, table=True):
     __tablename__ = "transfer_items"
 
     id: int | None = Field(default=None, primary_key=True)
-    transfer_id: int = Field(foreign_key="transfers.id", index=True, gt=0)
+    transfer_id: int = Field(index=True, gt=0)
     item_id: int = Field(foreign_key="items.id", gt=0)
     amount: int = Field(gt=0)
 

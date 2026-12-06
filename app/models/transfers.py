@@ -1,6 +1,7 @@
 import re
 from datetime import datetime
 
+
 from pydantic import ConfigDict, field_validator
 from sqlmodel import Field, SQLModel
 
@@ -8,8 +9,8 @@ from sqlmodel import Field, SQLModel
 class TransferBase(SQLModel):
     id: int = Field(primary_key=True, gt=0)
     reference: str = Field(max_length=255)
-    from_location_id: int = Field(foreign_key="locations.id", gt=0)
-    to_location_id: int = Field(foreign_key="locations.id", gt=0)
+    from_location_id: int = Field(gt=0)
+    to_location_id: int = Field(gt=0)
     transfer_status: str = Field(max_length=255)
 
 
@@ -17,7 +18,7 @@ class TransferBase(SQLModel):
 class Transfer(TransferBase, table=True):
     __tablename__ = "transfers"
 
-    created_at: str
+    created_at: str | None = None
     updated_at: str
 
 

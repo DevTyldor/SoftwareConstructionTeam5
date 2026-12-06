@@ -1,6 +1,7 @@
 import re
 from datetime import datetime
 
+
 from pydantic import ConfigDict, field_validator
 from sqlmodel import Field, SQLModel
 
@@ -23,7 +24,7 @@ class SupplierBase(SQLModel):
 class Supplier(SupplierBase, table=True):
     __tablename__ = "suppliers"
 
-    created_at: str
+    created_at: str | None = None
     updated_at: str
 
 

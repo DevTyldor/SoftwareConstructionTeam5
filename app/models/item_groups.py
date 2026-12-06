@@ -1,6 +1,7 @@
 import re
 from datetime import datetime
 
+
 from pydantic import ConfigDict, field_validator
 from sqlmodel import Field, SQLModel
 
@@ -15,7 +16,7 @@ class ItemGroupBase(SQLModel):
 class ItemGroup(ItemGroupBase, table=True):
     __tablename__ = "item_groups"
 
-    created_at: str
+    created_at: str | None = None
     updated_at: str
 
 
@@ -33,7 +34,7 @@ class ItemGroupIn(ItemGroupBase):
             raise ValueError("mag niet leeg zijn")
         return value
 
-    # naam: letters (ook met accenten), cijfers, spaties, & , - en
+    # naam: letters (ook met accenten), cijfers, spaties, &, - en '
     @field_validator("name")
     def check_name(cls, value):
         if not re.fullmatch(r"[A-Za-z0-9À-ÿ\s&\-']+", value):

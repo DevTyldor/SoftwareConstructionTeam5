@@ -1,6 +1,7 @@
 import re
 from datetime import datetime
 
+
 from pydantic import ConfigDict, field_validator
 from sqlmodel import Field, SQLModel
 
@@ -22,7 +23,7 @@ class ClientBase(SQLModel):
 class Client(ClientBase, table=True):
     __tablename__ = "clients"
 
-    created_at: str
+    created_at: str | None = None
     updated_at: str
 
 
@@ -40,8 +41,7 @@ class ClientIn(ClientBase):
             raise ValueError("mag niet leeg zijn")
         return value
 
-        # postcode: 4 cijfers, optionele spatie, 2 letters (bv. 1234AB of 1234 AB)
-
+    # postcode: 4 cijfers, optionele spatie, 2 letters (bv. 1234AB of 1234 AB)
     @field_validator("zip_code")
     def check_zip_code(cls, value):
         if not re.fullmatch(r"[0-9]{4}\s?[A-Za-z]{2}", value):
