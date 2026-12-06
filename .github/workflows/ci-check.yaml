@@ -53,3 +53,41 @@ jobs: # Linter
       # E9 = syntax errors, F63 = invalid comparisons, F7 = misplaced statements, F82 = undefined names
       - name: Run ruff
         run: ruff check api tests --select E9,F63,F7,F82 --extend-exclude "api/main-old.py" --output-format=github
+  
+  # integreation tests start postgres + the API and run the tests against it
+  integration-tests:
+    name: Integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: lint
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test # no git secrets here, this db only exists during this CI run
+          POSTGRES_DB: cargohub
+        ports:
+          - 5432:5432
+        # wait until postgres is ready to accept connections otherwise the seeding step fails
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGUSER: postgres
+      PGPASSWORD: test
+      PGDATABASE: cargohub
+      steps:
+      - name: Checkout code
+        uses: actions/checkout@v
+
+      # on error stop, without it psql ignores sql errors and continues, which is not what we want
+      - name: Seed database
+        run: psql -v ON_ERROR_STOP=1 -f db/seed.sq
+        
+      # check if the seeding loaded data
+      - name: Check if seeding worked
+        run: psql -c "SELECT COUNT(*) FROM clients;"
