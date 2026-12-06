@@ -90,4 +90,4 @@ jobs: # Linter
 
       # check if the seeding loaded data
       - name: Check if seeding worked
-        run: psql -c "\dt" -d cargohub
+        run: psql -c "\dt"
