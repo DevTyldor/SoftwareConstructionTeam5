@@ -1,0 +1,55 @@
+# CI pipeline for CargoHub API.
+# Runs on pull requests to dev/main, on pushes to dev, and can be started manually.
+# Stages: linter -> unit tests + build (docker imagee) -> integration tests against the running API.
+
+name: CI
+
+on:
+  pull_request:
+    branches: [ dev, main ]
+  push:
+    branches: [ dev ]
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Which tests to run"
+        type: choice
+        options: [all, unit, integration]
+        default: all
+
+# Only run the newest commit per branch/PR, cancel any previous runs.
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+#contents: read to check out the code
+# pull-requests: write -> post the test report as PR comment
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  PYTHON_VERSION: "3.12.4"
+
+jobs: # Linter
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+        
+      - name: Install ruff
+        run: pip install ruff
+      
+      # E9 = syntax errors, F63 = invalid comparisons, F7 = misplaced statements, F82 = undefined names
+      - name: Run ruff
+        run: ruff check api tests --select E9,F63,F7,F82 --extend-exclude "api/main-old.py" --output-format=github
