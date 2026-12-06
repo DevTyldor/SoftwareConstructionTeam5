@@ -40,30 +40,37 @@ class SupplierIn(SupplierBase):
             raise ValueError("mag niet leeg zijn")
         return value
 
+    # suppliercode: "SUP-" gevolgd door precies 4 cijfers (bv. SUP-0001)
     @field_validator("code")
     def check_code(cls, value):
         if not re.fullmatch(r"SUP-\d{4}", value):
             raise ValueError("ongeldige suppliercode")
         return value
 
+    # tekstvelden: letters (ook met accenten), cijfers, spaties en . , ( ) / - + '
+    # (bv. "PepsiCo Nederland B.V. (Lay's)")
     @field_validator("name", "address", "city", "province", "country")
     def check_text(cls, value):
         if not re.fullmatch(r"[A-Za-zÀ-ÿ0-9\s\.\,\(\)\/\-\+']+", value):
             raise ValueError("ongeldige tekst")
         return value
 
+    # postcode: 4 cijfers, optionele spatie, 2 letters (bv. 1234AB of 1234 AB)
     @field_validator("zip_code")
     def check_zip_code(cls, value):
         if not re.fullmatch(r"[0-9]{4}\s?[A-Za-z]{2}", value):
             raise ValueError("ongeldige postcode")
         return value
 
+    # contactnaam: alleen letters (ook met accenten), spaties, - en '
     @field_validator("contact_name")
     def check_contact_name(cls, value):
         if not re.fullmatch(r"[A-Za-zÀ-ÿ\s\-\']+", value):
             raise ValueError("ongeldige contactnaam")
         return value
 
+    # telefoon: optioneel +, daarna 8-20 tekens uit cijfers, spaties, ( ) en -
+    # en minimaal 8 echte cijfers (spaties en tekens tellen niet mee)
     @field_validator("phone_number")
     def check_phone_number(cls, value):
         if not re.fullmatch(r"\+?[0-9()\-\s]{8,20}", value):
@@ -72,12 +79,16 @@ class SupplierIn(SupplierBase):
             raise ValueError("ongeldig telefoonnummer")
         return value
 
+    # referentie: letters (ook met accenten), cijfers, spaties, - en '
+    # (bv. "Lay's" of "fresh meat private label")
     @field_validator("reference")
     def check_reference(cls, value):
-        if not re.fullmatch(r"[A-Za-zÀ-ÿ0-9\s\-]+", value):
+        if not re.fullmatch(r"[A-Za-zÀ-ÿ0-9\s\-']+", value):
             raise ValueError("ongeldige referentie")
         return value
 
+    # datum: geldige ISO 8601-tijd (bv. 2026-05-09T04:44:30Z); mag leeg zijn
+    # "Z" wordt vervangen door "+00:00" omdat fromisoformat dat verwacht
     @field_validator("created_at", "updated_at")
     def check_date(cls, value):
         if value is not None:
