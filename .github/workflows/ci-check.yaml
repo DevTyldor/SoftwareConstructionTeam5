@@ -97,7 +97,7 @@ jobs: # Linter
           token: ${{ secrets.TEST_DATA_TOKEN }}
           path: data
 
-      - name: Set up Python ${{ env.PYTHON_VERSION }}
+      - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
