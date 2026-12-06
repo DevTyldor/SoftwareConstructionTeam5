@@ -22,7 +22,6 @@ class Location(LocationBase, table=True):
 
 # Body van POST en PUT
 class LocationIn(LocationBase):
-    # Geen extra velden en "5" is geen int
     model_config = ConfigDict(extra="forbid", strict=True)
 
     created_at: str | None = None
@@ -39,14 +38,14 @@ class LocationIn(LocationBase):
         if not re.fullmatch(
             r"[A-Z]{3}-[A-Z]{3}-[A-D]-(?:[1-9]|1[0-2])-R[1-6]-B[1-8]",
             value,
-    ):
+        ):
             raise ValueError("ongeldige locatiecode")
         return value
 
     @field_validator("name")
     def check_name(cls, value):
         if not re.fullmatch(
-            r"Zone [A-Z] Aisle \d+ Rack \d+ Bin \d+",
+            r"Zone [A-D] Aisle (?:[1-9]|1[0-2]) Rack [1-6] Bin [1-8]",
             value,
         ):
             raise ValueError("ongeldige locatienaam")
