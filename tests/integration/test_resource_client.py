@@ -1,398 +1,327 @@
-import os
 import pytest
 import requests
 
-#This file runs integration tests on resource clients
+
 @pytest.fixture
 def _data():
     return {
-        'url': 'http://127.0.0.1:3000/api/v1',
-        'api_key': 'f4a5c6i7l8i9t0y1m2a3n4a5g6'
+        'url': 'http://127.0.0.1:3000/api/v1/',
+        'api_key': 'f4a5c6i7l8i9t0y1m2a3n4a5g6',
+        'receiving_key': 'r2e4c6e8i0v3i5n7g9s',
+        'shipping_key': 's1h3i5p7p9i2n4g6s8t',
     }
 
-def test_GET_clients(_data):
-    url = _data['url'] + '/clients'
-    headers = {'API_KEY': _data['api_key']}
 
-    # Send a GET request to the API
-    response = requests.get(url, headers=headers)
-
-    # Get the status code and response data
-    status_code = response.status_code
-
-    # Verify that the status code is 200 (OK)
-    assert status_code == 200
-
-
-def test_GET_client_by_id_regular(_data):
-    url = _data['url'] + '/clients/1'
-    headers = {'API_KEY': _data['api_key']}
-
-    response = requests.get(url, headers=headers)
-
-    status_code = response.status_code
-
-    assert status_code == 200
-
-    response_json = response.json()
-
-    assert response_json is not None, "API returned no client data"
-
-
-def test_POST_client_creation(_data):
-    '''create client with id 11'''
-    id = 11
-    url = _data['url'] + '/clients/{id}'
-    headers = {'API_KEY': _data['api_key']}
-
-    client = {
-        "id": 11,
-        "name": "Jane Doe",
-        "address": "Laan van Mathenesse 9a",
-        "city": "Utrecht",
-        "zip_code": "2665 MZ",
-        "province": "Utrecht",
-        "country": "Netherlands",
-        "contact_phone": "0801-845146",
-        "contact_email": "jane.doe@example.com",
-        "created_at": "2024-02-11T05:19:57Z",
-        "updated_at": "2024-03-09T12:13:49Z"
+def make_client(client_id):
+    return {
+        'id': client_id,
+        'name': 'qwerty',
+        'address': 'Wijnhaven 107',
+        'city': 'Rotterdam',
+        'zip_code': '3011 WN',
+        'province': 'Zuid-Holland',
+        'country': 'Netherlands',
+        'contact_name': 'qwerty',
+        'contact_phone': '010-1234567',
+        'contact_email': 'qwerty@example.com',
     }
 
-    response = requests.post(
-        url,
-        headers=headers,
-        json=client
-    )
+
+# Happy flow
+
+def test_get_clients(_data):
+    url = _data['url'] + 'clients'
+
+    response = requests.get(url, headers={'API_KEY': _data['api_key']})
+
+    assert response.status_code == 200
+    assert type(response.json()) == list
+
+
+def test_get_client_by_id(_data):
+    url = _data['url'] + 'clients/1'
+
+    response = requests.get(url, headers={'API_KEY': _data['api_key']})
+
+    assert response.status_code == 200
+    assert response.json()['id'] == 1
+
+
+def test_get_orders_of_client(_data):
+    url = _data['url'] + 'clients/1/orders'
+
+    response = requests.get(url, headers={'API_KEY': _data['api_key']})
+
+    assert response.status_code == 200
+    assert len(response.json()) > 0
+    for order in response.json():
+        client_ids = [order['client_id'], order['ship_to_client_id'], order['bill_to_client_id']]
+        assert 1 in client_ids
+
+
+def test_post_client(_data):
+    url = _data['url'] + 'clients'
+
+    new_client = make_client(99901)
+
+    response = requests.post(url, json=new_client, headers={'API_KEY': _data['api_key']})
 
     assert response.status_code == 201
 
-    response = requests.get(_data['url'] + '/clients/11', headers=headers)
+    response = requests.get(url + '/99901', headers={'API_KEY': _data['api_key']})
+    assert response.json() is not None
+    assert response.json()['name'] == 'qwerty'
 
-    status_code = response.status_code
-
-    assert status_code == 200
-
-    response_json = response.json()
-
-    assert response_json is not None, "New client does not exist. Creation failed."
+    requests.delete(url + '/99901', headers={'API_KEY': _data['api_key']})
 
 
-def test_PUT_client_update(_data):
-    url = _data['url'] + '/clients/1'
-    headers = {'API_KEY': _data['api_key']}
+def test_put_client(_data):
+    url = _data['url'] + 'clients/3'
 
-    client = {
-        "id": 1,
-        "name": "Jane Doe Renamed",
-        "address": "Laan van Mathenesse 9a",
-        "city": "Utrecht",
-        "zip_code": "2665 MZ",
-        "province": "Utrecht",
-        "country": "Netherlands",
-        "contact_phone": "0801-845146",
-        "contact_email": "jane.doe@example.com",
-        "created_at": "2024-02-11T05:19:57Z",
-        "updated_at": "2024-03-09T12:13:49Z"
-    }
+    original = requests.get(url, headers={'API_KEY': _data['api_key']}).json()
+    changed = dict(original)
+    changed['name'] = 'qwerty'
 
-    response = requests.put(
-        url,
-        headers=headers,
-        json=client
-    )
+    response = requests.put(url, json=changed, headers={'API_KEY': _data['api_key']})
 
     assert response.status_code == 200
 
-    response = requests.get(_data['url'] + '/clients/1', headers=headers)
+    response = requests.get(url, headers={'API_KEY': _data['api_key']})
+    name = response.json()['name']
 
-    status_code = response.status_code
+    requests.put(url, json=original, headers={'API_KEY': _data['api_key']})
 
-    assert status_code == 200
-
-    response_json = response.json()
-
-    assert response_json is not None, "API returned no client data"
-
-    assert response_json["name"] == "Jane Doe Renamed", "Client contains old name. Update failed."
+    assert name == 'qwerty'
 
 
-def test_DELETE_client_deletion(_data):
-    url = _data['url'] + '/clients/1'
-    headers = {'API_KEY': _data['api_key']}
+def test_delete_client(_data):
+    url = _data['url'] + 'clients'
 
-    response = requests.delete(
-        url,
-        headers=headers
-    )
+    requests.post(url, json=make_client(99902), headers={'API_KEY': _data['api_key']})
+
+    response = requests.delete(url + '/99902', headers={'API_KEY': _data['api_key']})
 
     assert response.status_code == 200
 
-    response = requests.get(_data['url'] + '/clients/1', headers=headers)
+    response = requests.get(url + '/99902', headers={'API_KEY': _data['api_key']})
+    assert response.status_code == 404
 
+
+# Bad flow
+
+def test_get_client_negative_id(_data):
+    url = _data['url'] + 'clients/-1'
+
+    response = requests.get(url, headers={'API_KEY': _data['api_key']})
+
+    assert response.status_code == 404
+
+
+def test_get_client_that_does_not_exist(_data):
+    url = _data['url'] + 'clients/999999'
+
+    response = requests.get(url, headers={'API_KEY': _data['api_key']})
+
+    assert response.status_code == 404
+
+
+def test_get_orders_of_client_that_does_not_exist(_data):
+    url = _data['url'] + 'clients/999999/orders'
+
+    response = requests.get(url, headers={'API_KEY': _data['api_key']})
+
+    assert response.status_code == 404
+
+
+def test_get_client_wrong_path(_data):
+    url = _data['url'] + 'clients/1/qwerty'
+
+    response = requests.get(url, headers={'API_KEY': _data['api_key']})
+
+    assert response.status_code == 404
+
+
+def test_put_client_that_does_not_exist(_data):
+    url = _data['url'] + 'clients/999999'
+
+    response = requests.put(url, json=make_client(999999), headers={'API_KEY': _data['api_key']})
+
+    assert response.status_code == 404
+
+
+def test_delete_client_that_does_not_exist(_data):
+    url = _data['url'] + 'clients/999999'
+
+    response = requests.delete(url, headers={'API_KEY': _data['api_key']})
+
+    assert response.status_code == 404
+
+
+# Validation flow
+
+def test_post_client_only_id(_data):
+    url = _data['url'] + 'clients'
+
+    response = requests.post(url, json={'id': 99903}, headers={'API_KEY': _data['api_key']})
     status_code = response.status_code
 
-    assert status_code == 404, "Client still reachable. Deletion failed."
+    requests.delete(url + '/99903', headers={'API_KEY': _data['api_key']})
 
-# Extra client tests
-#
-# These tests do not depend on client 1 (the tests above rename and delete it).
-# They create their own clients with a unique id and delete them afterwards.
-# Assumptions about the API: a rejected duplicate or invalid body gives 400/409/422,
-# a missing or wrong API key gives 401/403, and an unknown id gives 404.
-# REJECTED = (400, 409, 422)
-# UNAUTHORIZED = (401, 403)
+    assert status_code == 400
 
 
-# @pytest.fixture
-# def new_client(_data):
-#     """Factory for test clients: new_client() creates one through the API,
-#     new_client(create=False) only builds the payload. Created clients are
-#     deleted again after the test."""
-#     headers = {'API_KEY': _data['api_key']}
-#     created = []
+def test_post_client_existing_id(_data):
+    url = _data['url'] + 'clients'
 
-#     def factory(create=True, **overrides):
-#         client = {
-#             "id": 900000,
-#             "name": "Test Client",
-#             "address": "Laan van Mathenesse 9a",
-#             "city": "Utrecht",
-#             "zip_code": "2665 MZ",
-#             "province": "Utrecht",
-#             "country": "Netherlands",
-#             "contact_phone": "0801-845146",
-#             "contact_email": "test.client@example.com",
-#             "created_at": "2024-02-11T05:19:57Z",
-#             "updated_at": "2024-03-09T12:13:49Z"
-#         }
-#         client.update(overrides)
-#         created.append(client["id"])
-#         if create:
-#             response = requests.post(_data['url'] + '/clients', headers=headers, json=client)
-#             assert response.status_code == 201, f"Setup failed: POST returned {response.status_code}: {response.text}"
-#         return client
+    requests.post(url, json=make_client(99904), headers={'API_KEY': _data['api_key']})
 
-#     yield factory
+    response = requests.post(url, json=make_client(99904), headers={'API_KEY': _data['api_key']})
+    status_code = response.status_code
 
-#     for client_id in created:
-#         requests.delete(_data['url'] + f'/clients/{client_id}', headers=headers)
+    # Twice in case both were savd
+    requests.delete(url + '/99904', headers={'API_KEY': _data['api_key']})
+    requests.delete(url + '/99904', headers={'API_KEY': _data['api_key']})
 
-# #Testing read
-# def test_GET_clients_returns_list_of_clients(_data):
-#     headers = {'API_KEY': _data['api_key']}
+    assert status_code == 400
 
-#     response = requests.get(_data['url'] + '/clients', headers=headers)
 
-#     assert response.status_code == 200
-#     clients = response.json()
-#     assert isinstance(clients, list), "API returned a non-list response"
-#     for client in clients:
-#         assert "id" in client and "name" in client, f"Client is missing id or name: {client}"
+def test_put_client_different_id_in_body(_data):
+    url = _data['url'] + 'clients'
 
+    requests.post(url, json=make_client(99905), headers={'API_KEY': _data['api_key']})
 
-# def test_GET_client_by_id_returns_requested_client(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client()
+    # Id 99906 in the body but id 99905 in the url
+    response = requests.put(url + '/99905', json=make_client(99906), headers={'API_KEY': _data['api_key']})
+    status_code = response.status_code
 
-#     response = requests.get(_data['url'] + f"/clients/{client['id']}", headers=headers)
+    requests.delete(url + '/99905', headers={'API_KEY': _data['api_key']})
+    requests.delete(url + '/99906', headers={'API_KEY': _data['api_key']})
 
-#     assert response.status_code == 200
-#     assert response.json()["id"] == client["id"]
-#     assert response.json()["name"] == client["name"]
+    assert status_code == 400
 
 
-# def test_GET_client_unknown_id(_data):
-#     headers = {'API_KEY': _data['api_key']}
+def test_put_client_only_name(_data):
+    url = _data['url'] + 'clients'
 
-#     response = requests.get(_data['url'] + '/clients/987654321', headers=headers)
+    requests.post(url, json=make_client(99907), headers={'API_KEY': _data['api_key']})
 
-#     assert response.status_code == 404
+    client = {'id': 99907, 'name': 'qwerty'}
 
+    response = requests.put(url + '/99907', json=client, headers={'API_KEY': _data['api_key']})
+    status_code = response.status_code
 
-# def test_GET_client_orders(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client()
+    requests.delete(url + '/99907', headers={'API_KEY': _data['api_key']})
 
-#     response = requests.get(_data['url'] + f"/clients/{client['id']}/orders", headers=headers)
+    assert status_code == 400
 
-#     assert response.status_code == 200
-#     assert isinstance(response.json(), list), "Orders of a client should be a list"
 
+# Error flow
 
-# def test_GET_client_orders_unknown_client(_data):
-#     headers = {'API_KEY': _data['api_key']}
+def test_get_client_id_not_a_number(_data):
+    url = _data['url'] + 'clients/abc'
 
-#     response = requests.get(_data['url'] + '/clients/987654321/orders', headers=headers)
+    response = requests.get(url, headers={'API_KEY': _data['api_key']})
 
-#     # A missing client must not produce a server error
-#     assert response.status_code < 500
+    assert response.status_code == 400
 
 
-# def test_GET_clients_without_api_key(_data):
-#     response = requests.get(_data['url'] + '/clients')
+def test_post_client_broken_json(_data):
+    url = _data['url'] + 'clients'
 
-#     assert response.status_code in UNAUTHORIZED
+    broken_json = '{"id": 99908, "name": '
 
+    response = requests.post(url, data=broken_json, headers={'API_KEY': _data['api_key']})
 
-# def test_GET_clients_with_wrong_api_key(_data):
-#     response = requests.get(_data['url'] + '/clients', headers={'API_KEY': 'not-a-real-key'})
+    assert response.status_code == 400
 
-#     assert response.status_code in UNAUTHORIZED
 
-# #Testing POST
-# def test_POST_client_appears_in_list(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client()
+def test_put_client_broken_json(_data):
+    url = _data['url'] + 'clients/1'
 
-#     clients = requests.get(_data['url'] + '/clients', headers=headers).json()
+    broken_json = '{"id": 1, "name": '
 
-#     assert client["id"] in [c["id"] for c in clients], "Created client is missing from the client list"
+    response = requests.put(url, data=broken_json, headers={'API_KEY': _data['api_key']})
 
+    assert response.status_code == 400
 
-# def test_POST_client_duplicate_id_is_rejected(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client()
 
-#     second = requests.post(_data['url'] + '/clients', headers=headers, json=client)
+def test_put_client_id_not_a_number(_data):
+    url = _data['url'] + 'clients/abc'
 
-#     assert second.status_code in REJECTED, (
-#         f"Duplicate client id {client['id']} was accepted with status {second.status_code}"
-#     )
+    response = requests.put(url, json=make_client(1), headers={'API_KEY': _data['api_key']})
 
+    assert response.status_code == 400
 
-# def test_POST_client_duplicate_id_does_not_add_second_record(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client()
 
-#     requests.post(_data['url'] + '/clients', headers=headers, json=client)
+def test_delete_client_id_not_a_number(_data):
+    url = _data['url'] + 'clients/abc'
 
-#     clients = requests.get(_data['url'] + '/clients', headers=headers).json()
-#     assert [c["id"] for c in clients].count(client["id"]) == 1, "Duplicate client was stored"
+    response = requests.delete(url, headers={'API_KEY': _data['api_key']})
 
+    assert response.status_code == 400
 
-# def test_POST_client_duplicate_id_does_not_overwrite_original(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client(name="Original Name")
 
-#     requests.post(_data['url'] + '/clients', headers=headers, json=dict(client, name="Duplicate Attempt"))
+# Security flow
 
-#     stored = requests.get(_data['url'] + f"/clients/{client['id']}", headers=headers).json()
-#     assert stored["name"] == "Original Name", "A rejected duplicate changed the stored client"
+def test_get_clients_without_api_key(_data):
+    url = _data['url'] + 'clients'
 
+    response = requests.get(url)
 
-# def test_POST_client_empty_body_is_rejected(_data):
-#     headers = {'API_KEY': _data['api_key']}
+    assert response.status_code == 401
 
-#     response = requests.post(_data['url'] + '/clients', headers=headers, json={})
 
-#     assert response.status_code in REJECTED
+def test_get_clients_with_wrong_api_key(_data):
+    url = _data['url'] + 'clients'
 
+    response = requests.get(url, headers={'API_KEY': 'qwerty'})
 
-# def test_POST_client_missing_required_fields_is_rejected(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client(create=False)
+    assert response.status_code == 401
 
-#     response = requests.post(_data['url'] + '/clients', headers=headers, json={"id": client["id"]})
 
-#     assert response.status_code in REJECTED, "A client with only an id was accepted"
+def test_post_client_without_api_key(_data):
+    url = _data['url'] + 'clients'
 
+    response = requests.post(url, json=make_client(99909))
 
-# def test_POST_client_without_api_key(_data, new_client):
-#     client = new_client(create=False)
+    assert response.status_code == 401
 
-#     response = requests.post(_data['url'] + '/clients', json=client)
 
-#     assert response.status_code in UNAUTHORIZED
+def test_put_client_without_api_key(_data):
+    url = _data['url'] + 'clients/1'
 
-# #Testing update
-# def test_PUT_client_updates_all_changed_fields(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client()
-#     changes = {"name": "Renamed Client", "city": "Amsterdam", "address": "Damrak 1"}
+    response = requests.put(url, json=make_client(1))
 
-#     response = requests.put(_data['url'] + f"/clients/{client['id']}", headers=headers,
-#                             json=dict(client, **changes))
+    assert response.status_code == 401
 
-#     assert response.status_code == 200
-#     stored = requests.get(_data['url'] + f"/clients/{client['id']}", headers=headers).json()
-#     for field, value in changes.items():
-#         assert stored[field] == value, f"Field '{field}' was not updated. Expected {value}, got {stored[field]}"
 
+def test_delete_client_without_api_key(_data):
+    url = _data['url'] + 'clients/1'
 
-# def test_PUT_client_keeps_id(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client()
+    response = requests.delete(url)
 
-#     requests.put(_data['url'] + f"/clients/{client['id']}", headers=headers,
-#                  json=dict(client, name="Renamed Client"))
+    assert response.status_code == 401
 
-#     stored = requests.get(_data['url'] + f"/clients/{client['id']}", headers=headers).json()
-#     assert stored["id"] == client["id"]
 
+def test_post_client_with_receiving_key(_data):
+    url = _data['url'] + 'clients'
 
-# def test_PUT_client_unknown_id(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client(create=False)
+    response = requests.post(url, json=make_client(99910), headers={'API_KEY': _data['receiving_key']})
+    status_code = response.status_code
 
-#     response = requests.put(_data['url'] + '/clients/987654321', headers=headers, json=client)
+    requests.delete(url + '/99910', headers={'API_KEY': _data['api_key']})
 
-#     assert response.status_code == 404
+    assert status_code == 403
 
 
-# def test_PUT_client_without_api_key(_data, new_client):
-#     client = new_client()
+def test_delete_client_with_shipping_key(_data):
+    url = _data['url'] + 'clients'
 
-#     response = requests.put(_data['url'] + f"/clients/{client['id']}", json=dict(client, name="No Key"))
+    requests.post(url, json=make_client(99911), headers={'API_KEY': _data['api_key']})
 
-#     assert response.status_code in UNAUTHORIZED
+    response = requests.delete(url + '/99911', headers={'API_KEY': _data['shipping_key']})
+    status_code = response.status_code
 
-# #Testing Delete
-# def test_DELETE_client_removes_it_from_list(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client()
+    requests.delete(url + '/99911', headers={'API_KEY': _data['api_key']})
 
-#     response = requests.delete(_data['url'] + f"/clients/{client['id']}", headers=headers)
-
-#     assert response.status_code == 200
-#     clients = requests.get(_data['url'] + '/clients', headers=headers).json()
-#     assert client["id"] not in [c["id"] for c in clients], "Deleted client is still in the list"
-
-
-# def test_DELETE_client_twice(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client()
-#     requests.delete(_data['url'] + f"/clients/{client['id']}", headers=headers)
-
-#     second = requests.delete(_data['url'] + f"/clients/{client['id']}", headers=headers)
-
-#     assert second.status_code == 404, f"Second delete returned {second.status_code}"
-
-
-# def test_DELETE_client_unknown_id(_data):
-#     headers = {'API_KEY': _data['api_key']}
-
-#     response = requests.delete(_data['url'] + '/clients/987654321', headers=headers)
-
-#     assert response.status_code == 404
-
-
-# def test_DELETE_client_without_api_key(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client()
-
-#     response = requests.delete(_data['url'] + f"/clients/{client['id']}")
-
-#     assert response.status_code in UNAUTHORIZED
-#     # The client must still exist
-#     assert requests.get(_data['url'] + f"/clients/{client['id']}", headers=headers).status_code == 200
-
-
-# def test_client_can_be_recreated_after_delete(_data, new_client):
-#     headers = {'API_KEY': _data['api_key']}
-#     client = new_client()
-#     requests.delete(_data['url'] + f"/clients/{client['id']}", headers=headers)
-
-#     response = requests.post(_data['url'] + '/clients', headers=headers, json=client)
-
-#     assert response.status_code == 201, "A deleted client id could not be reused"
+    assert status_code == 403
