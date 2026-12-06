@@ -80,13 +80,13 @@ jobs: # Linter
       PGUSER: postgres
       PGPASSWORD: test
       PGDATABASE: cargohub
-      steps:
+    steps:
       - name: Checkout code
         uses: actions/checkout@v5
 
       # on error stop, without it psql ignores sql errors and continues, which is not what we want
       - name: Seed database
-        run: psql -v ON_ERROR_STOP=1 -f db/seed.sq
+        run: psql -v ON_ERROR_STOP=1 -f db/seed.sql
 
       # check if the seeding loaded data
       - name: Check if seeding worked
