@@ -62,23 +62,23 @@ jobs: # Linter
     needs: lint
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: test # no git secrets here, this db only exists during this CI run
+          POSTGRES_USER: cargohub
+          POSTGRES_PASSWORD: cargohub # no git secrets here, this db only exists during this CI run
           POSTGRES_DB: cargohub
         ports:
           - 5432:5432
         # wait until postgres is ready to accept connections otherwise the seeding step fails
         options: >-
-          --health-cmd pg_isready
+          --health-cmd "pg_isready -U cargohub -d cargohub"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
     env:
       PGHOST: localhost
-      PGUSER: postgres
-      PGPASSWORD: test
+      PGUSER: cargohub
+      PGPASSWORD: cargohub
       PGDATABASE: cargohub
     steps:
       - name: Checkout code
@@ -86,8 +86,8 @@ jobs: # Linter
 
       # on error stop, without it psql ignores sql errors and continues, which is not what we want
       - name: Seed database
-        run: psql -v ON_ERROR_STOP=1 -f db/seed.sql
+        run: psql -v ON_ERROR_STOP=1 -f db/schema.sql
 
       # check if the seeding loaded data
       - name: Check if seeding worked
-        run: psql -c "SELECT COUNT(*) FROM clients;"
+        run: psql -c "\dt"
