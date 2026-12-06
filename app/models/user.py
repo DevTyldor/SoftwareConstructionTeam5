@@ -15,6 +15,7 @@ class UserPermission(SQLModel, table=True):
 
     app: str = Field(foreign_key="users.app", primary_key=True)
     resource: str = Field(primary_key=True)
+    position: int  # volgorde van de resource, zoals in user.json
     can_get: bool
     can_post: bool
     can_put: bool
