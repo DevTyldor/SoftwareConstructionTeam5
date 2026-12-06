@@ -1,6 +1,6 @@
 # CI pipeline for CargoHub API.
 # Runs on pull requests to dev/main, on pushes to dev, and can be started manually.
-# Stages: linter -> unit tests + build (docker imagee) -> integration tests against the running API.
+# Stages: linter -> integration tests against the running API -> Docker build + diagrams
 
 name: CI
 
@@ -10,12 +10,12 @@ on:
   push:
     branches: [ dev ]
   workflow_dispatch:
-    inputs:
-      suite:
-        description: "Which tests to run"
-        type: choice
-        options: [all, unit, integration]
-        default: all
+    # inputs:
+    #   suite:
+    #     description: "Which tests to run"
+    #     type: choice
+    #     options: [all, unit, integration]
+    #     default: all
 
 # Only run the newest commit per branch/PR, cancel any previous runs.
 
@@ -31,7 +31,7 @@ permissions:
   pull-requests: write
 
 env:
-  PYTHON_VERSION: "3.12"
+  PYTHON_VERSION: "3.11"
 
 jobs: # Linter
   lint:
@@ -52,7 +52,7 @@ jobs: # Linter
       
       # E9 = syntax errors, F63 = invalid comparisons, F7 = misplaced statements, F82 = undefined names
       - name: Run ruff
-        run: ruff check api tests --select E9,F63,F7,F82 --extend-exclude "api/main-old.py" --output-format=github
+        run: ruff check app tests --select E9,F63,F7,F82 --output-format=github
   
   # integreation tests start postgres + the API and run the tests against it
   integration-tests:
@@ -76,7 +76,7 @@ jobs: # Linter
           --health-timeout 5s
           --health-retries 10
     env: 
-      API_KEY: ${{ secrets.API_KEY }}
+      # API_KEY: ${{ secrets.API_KEY }}
       API_BASE_URL: "http://localhost:3000/api/v1"
       TEST_PATH: tests/integration
       # used by psql
@@ -89,21 +89,31 @@ jobs: # Linter
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+
       - name: Set up Python ${{ env.PYTHON_VERSION }}
         uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: "pip"
+
       - name: Install dependencies
         run: pip install -r requirements.txt
       # ON_ERROR_STOP without it psql ignores the errors
-      - name: Seed the database
+      - name: Create tables
         run: psql -v ON_ERROR_STOP=1 -f db/schema.sql
+
+      #Loads all JSON files from data/ into the database
+      #Checks afterwards that the db matches the JSON
+      - name: Import test data
+        run: python db/import_data.py --dsn "$DATABASE_URL"
+      
+      # Start the new API in the background and wait up to 15sec until it answers.
+      # Any HTTP response means the server is running
       - name: Start API server
-        run : |
-          nohup python api/main.py > server.log 2>&1 &
+        run: |
+          nohup python -m app > server.log 2>&1 &
           for attempt in {1..15}; do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -H "API_KEY: $API_KEY" "$API_BASE_URL/clients/1" || true)
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$API_BASE_URL/clients/1" || true)
             if [ "$STATUS" != "000" ]; then
               echo "Server is up and running, nice!"
               exit 0
@@ -114,3 +124,58 @@ jobs: # Linter
           echo "Server failed to start. Check server.log for details."
           cat server.log
           exit 1
+
+      # Run the integration tests using pytest and generate a JUnit XML report for the test results.
+      - name: Run integration tests
+        shell: bash
+        run: pytest "$TEST_PATH" -v -rA --junitxml=integration-tests-report.xml | tee pytest-output.txt
+
+      # Filter results and add to respective passed and fail files
+      # Passed: passed-tests.md
+      # Failed: failed-tests.md
+      - name: Filter and build test results
+        if: always()
+        run: |
+          touch pytest-output.txt
+          PASSED=$(grep -E '^PASSED' pytest-output.txt; true)
+          FAILED=$(grep -E '^(FAILED|ERROR)' pytest-output.txt; true)
+          PASSED_COUNT=$(grep -cE '^PASSED' pytest-output.txt; true)
+          FAILED_COUNT=$(grep -cE '^(FAILED|ERROR)' pytest-output.txt; true)
+          TOTAL=$((PASSED_COUNT + FAILED_COUNT))
+          {
+            echo "### Failed tests ($FAILED_COUNT of $TOTAL)"
+            echo '```Start```'
+            if [ -n "$FAILED" ]; then
+              printf '%s\n' "$FAILED"
+            else
+              echo "No failed tests."
+            fi
+            echo '```END```'
+          } > failed-tests.md
+
+          {
+            echo "### Passed tests ($PASSED_COUNT of $TOTAL)"
+            echo '```Start```'
+            if [ -n "$PASSED" ]; then
+              printf '%s\n' "$PASSED"
+            else
+              echo "No passed tests."
+            fi
+            echo '```END```'
+          } > passed-tests.md
+      # Add the test results as comments
+      - name: Comment PASSED results on PR
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          file-path: passed-tests.md
+          comment-tag: passed-tests
+      
+      - name: Comment FAILED results on PR
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          file-path: failed-tests.md
+          comment-tag: failed-tests
