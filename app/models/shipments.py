@@ -1,6 +1,7 @@
 import re
 from datetime import datetime
 
+
 from pydantic import ConfigDict, field_validator
 from sqlmodel import Field, SQLModel
 
@@ -8,7 +9,7 @@ from sqlmodel import Field, SQLModel
 class ShipmentBase(SQLModel):
     id: int = Field(primary_key=True, gt=0)
     reference: str = Field(max_length=255)
-    order_id: int = Field(foreign_key="orders.id", gt=0)
+    order_id: int = Field(gt=0)
     shipment_date: str = Field(max_length=255)
     shipment_type: str = Field(max_length=255)
     shipment_status: str = Field(max_length=255)
@@ -21,7 +22,7 @@ class ShipmentBase(SQLModel):
 class Shipment(ShipmentBase, table=True):
     __tablename__ = "shipments"
 
-    created_at: str
+    created_at: str | None = None
     updated_at: str
 
 
@@ -80,7 +81,8 @@ class ShipmentIn(ShipmentBase):
             raise ValueError("moet Automated of Manual zijn")
         return value
 
-    # datum: geldige ISO 8601-tijd (bv. 2025-03-05T18:51:53Z); mag leeg zijn
+    # datum: geldige ISO 8601-tijd (bv. 2025-03-05T18:51:53Z)
+    # created_at en updated_at mogen leeg zijn
     # "Z" wordt vervangen door "+00:00" omdat fromisoformat dat verwacht
     @field_validator("shipment_date", "created_at", "updated_at")
     def check_date(cls, value):

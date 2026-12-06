@@ -1,6 +1,7 @@
 import re
 from datetime import datetime
 
+
 from pydantic import ConfigDict, field_validator
 from sqlmodel import Field, SQLModel
 
@@ -23,6 +24,7 @@ class OrderBase(SQLModel):
 class Order(OrderBase, table=True):
     __tablename__ = "orders"
 
+    id_text: str | None = None
     created_at: str
     updated_at: str
 
@@ -56,7 +58,8 @@ class OrderIn(OrderBase):
             raise ValueError("moet Pending, Shipped of Delivered zijn")
         return value
 
-    # datum: geldige ISO 8601-tijd (bv. 2025-03-03T05:50:10Z); mag leeg zijn
+    # datum: geldige ISO 8601-tijd (bv. 2025-03-03T05:50:10Z)
+    # created_at en updated_at mogen leeg zijn
     # "Z" wordt vervangen door "+00:00" omdat fromisoformat dat verwacht
     @field_validator("order_date", "request_date", "created_at", "updated_at")
     def check_date(cls, value):
@@ -69,8 +72,8 @@ class OrderItem(SQLModel, table=True):
     __tablename__ = "order_items"
 
     id: int | None = Field(default=None, primary_key=True)
-    order_id: int = Field(foreign_key="orders.id", index=True)
-    item_id: int
+    order_id: int = Field(index=True)
+    item_id: int = Field(foreign_key="items.id")
     amount: int
     unit_price: float | None = None
 

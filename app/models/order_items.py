@@ -7,7 +7,7 @@ class OrderItem(SQLModel, table=True):
     __tablename__ = "order_items"
 
     id: int | None = Field(default=None, primary_key=True)
-    order_id: int = Field(foreign_key="orders.id", index=True, gt=0)
+    order_id: int = Field(index=True, gt=0)
     item_id: int = Field(foreign_key="items.id", gt=0)
     amount: int = Field(gt=0)
     unit_price: float | None = Field(default=None, gt=0)

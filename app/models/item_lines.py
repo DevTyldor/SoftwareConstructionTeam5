@@ -14,7 +14,7 @@ class ItemLineBase(SQLModel):
 class ItemLine(ItemLineBase, table=True):
     __tablename__ = "item_lines"
 
-    created_at: str
+    created_at: str | None = None
     updated_at: str
 
 
@@ -32,7 +32,7 @@ class ItemLineIn(ItemLineBase):
             raise ValueError("mag niet leeg zijn")
         return value
 
-    # naam: letters (ook met accenten), cijfers, spaties, & , - en '
+    # naam: letters (ook met accenten), cijfers, spaties, &, - en '
     @field_validator("name")
     def check_name(cls, value):
         if not re.fullmatch(r"[A-Za-z0-9À-ÿ\s&\-']+", value):

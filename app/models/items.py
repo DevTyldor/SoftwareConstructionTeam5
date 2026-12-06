@@ -1,6 +1,7 @@
 import re
 from datetime import datetime
 
+
 from pydantic import ConfigDict, field_validator
 from sqlmodel import Field, SQLModel
 
@@ -14,8 +15,8 @@ class ItemBase(SQLModel):
     commodity_code: int = Field(gt=0)
     unit_weight: float = Field(gt=0)
     item_line_id: int = Field(foreign_key="item_lines.id", gt=0)
-    item_group_id: int = Field(foreign_key="item_groups.id", gt=0)
-    item_type_id: int = Field(foreign_key="item_types.id", gt=0)
+    item_group_id: int = Field(gt=0)
+    item_type_id: int = Field(gt=0)
     min_purchase_qty: int = Field(gt=0)
     case_size: int = Field(gt=0)
     packaging_type: str = Field(max_length=255)
@@ -28,7 +29,8 @@ class ItemBase(SQLModel):
 class Item(ItemBase, table=True):
     __tablename__ = "items"
 
-    created_at: str
+    unit_weight_text: str | None = None
+    created_at: str | None = None
     updated_at: str
 
 

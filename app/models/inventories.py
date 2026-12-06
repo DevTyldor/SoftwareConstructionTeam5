@@ -8,8 +8,8 @@ class Inventory(SQLModel, table=True):
     item_id: int = Field(primary_key=True)
     location_id: int = Field(primary_key=True)
     quantity_on_hand: int
-    quantity_expected: int
-    quantity_ordered: int
-    quantity_allocated: int
+    quantity_expected: int | None = None
+    quantity_ordered: int | None = None
+    quantity_allocated: int | None = None
     created_at: str
     updated_at: str
