@@ -36,7 +36,10 @@ class LocationIn(LocationBase):
 
     @field_validator("code")
     def check_code(cls, value):
-        if not re.fullmatch(r"[A-Z]{3}-[A-Z]{3}-B\d{2}-R\d-B\d", value):
+        if not re.fullmatch(
+            r"[A-Z]{3}-[A-Z]{3}-[A-D]-(?:[1-9]|1[0-2])-R[1-6]-B[1-8]",
+            value,
+    ):
             raise ValueError("ongeldige locatiecode")
         return value
 
