@@ -20,3 +20,17 @@ class UserPermission(SQLModel, table=True):
     can_post: bool
     can_put: bool
     can_delete: bool
+
+    # Permission Positions
+    # 1 = Warehouses
+    # 2 = Locations
+    # 3 = Transfers
+    # 4 = Items
+    # 5 = Item lines
+    # 6 = Item groups
+    # 7 = Item types
+    # 8 = Suppliers
+    # 9 = Orders
+    # 10 = Clients
+    # 11 = Shipments
+    # 12 = Inventories
