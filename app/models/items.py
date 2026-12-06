@@ -46,36 +46,43 @@ class ItemIn(ItemBase):
             raise ValueError("mag niet leeg zijn")
         return value
 
+    # itemcode: "ITM-" gevolgd door precies 6 cijfers (bv. ITM-000001)
     @field_validator("code")
     def check_code(cls, value):
         if not re.fullmatch(r"ITM-\d{6}", value):
             raise ValueError("ongeldige itemcode")
         return value
 
+    # barcode: alleen cijfers, 8 tot 14 stuks (bv. 4313291212776)
     @field_validator("barcode")
     def check_barcode(cls, value):
         if not re.fullmatch(r"\d{8,14}", value):
             raise ValueError("ongeldige barcode")
         return value
 
+    # modelnummer: letters, cijfers en - (bv. VS-10414)
     @field_validator("model_number")
     def check_model_number(cls, value):
         if not re.fullmatch(r"[A-Za-z0-9\-]+", value):
             raise ValueError("ongeldig modelnummer")
         return value
 
+    # verpakkingstype: alleen letters (bv. Case)
     @field_validator("packaging_type")
     def check_packaging_type(cls, value):
         if not re.fullmatch(r"[A-Za-z]+", value):
             raise ValueError("ongeldig verpakkingstype")
         return value
 
+    # supplier SKU: "SKU-" gevolgd door precies 7 cijfers (bv. SKU-9642297)
     @field_validator("supplier_sku")
     def check_supplier_sku(cls, value):
         if not re.fullmatch(r"SKU-\d{7}", value):
             raise ValueError("ongeldige supplier SKU")
         return value
 
+    # datum: geldige ISO 8601-tijd (bv. 2025-12-04T08:02:10Z); mag leeg zijn
+    # "Z" wordt vervangen door "+00:00" omdat fromisoformat dat verwacht
     @field_validator("created_at", "updated_at")
     def check_date(cls, value):
         if value is not None:

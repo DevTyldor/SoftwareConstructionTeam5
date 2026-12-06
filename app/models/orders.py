@@ -42,18 +42,22 @@ class OrderIn(OrderBase):
             raise ValueError("mag niet leeg zijn")
         return value
 
+    # referentie en klant-PO-nummer: alleen letters, cijfers en -
     @field_validator("reference", "customer_po_number")
     def check_code(cls, value):
         if not re.fullmatch(r"[A-Za-z0-9-]+", value):
             raise ValueError("mag alleen letters, cijfers en - bevatten")
         return value
 
+    # orderstatus: moet exact Pending, Shipped of Delivered zijn
     @field_validator("order_status")
     def check_status(cls, value):
         if value not in ["Pending", "Shipped", "Delivered"]:
             raise ValueError("moet Pending, Shipped of Delivered zijn")
         return value
 
+    # datum: geldige ISO 8601-tijd (bv. 2025-03-03T05:50:10Z); mag leeg zijn
+    # "Z" wordt vervangen door "+00:00" omdat fromisoformat dat verwacht
     @field_validator("order_date", "request_date", "created_at", "updated_at")
     def check_date(cls, value):
         if value is not None:

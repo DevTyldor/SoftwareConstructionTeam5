@@ -38,44 +38,50 @@ class ShipmentIn(ShipmentBase):
             raise ValueError("mag niet leeg zijn")
         return value
 
+    # referentie: "SHP-" gevolgd door precies 6 cijfers (bv. SHP-000001)
     @field_validator("reference")
     def check_reference(cls, value):
         if not re.fullmatch(r"SHP-\d{6}", value):
             raise ValueError("ongeldige shipmentreferentie")
         return value
 
+    # vervoerder: alleen letters (ook met accenten) en spaties (bv. DHL Parcel)
     @field_validator("carrier_name")
     def check_carrier_name(cls, value):
         if not re.fullmatch(r"[A-Za-zÀ-ÿ\s]+", value):
             raise ValueError("ongeldige naam van vervoerder")
         return value
 
+    # type: moet exact Incoming of Outgoing zijn
     @field_validator("shipment_type")
     def check_shipment_type(cls, value):
         if value not in ["Incoming", "Outgoing"]:
             raise ValueError("moet Incoming of Outgoing zijn")
         return value
 
+    # status: moet exact Scheduled, Transit of Delivered zijn
     @field_validator("shipment_status")
     def check_shipment_status(cls, value):
         if value not in ["Scheduled", "Transit", "Delivered"]:
             raise ValueError("moet Scheduled, Transit of Delivered zijn")
         return value
 
+    # verzendmethode: moet exact Standard, Express, Freight of Overnight zijn
     @field_validator("shipping_method")
     def check_shipping_method(cls, value):
         if value not in ["Standard", "Express", "Freight", "Overnight"]:
-            raise ValueError(
-                "moet Standard, Express, Freight of Overnight zijn"
-            )
+            raise ValueError("moet Standard, Express, Freight of Overnight zijn")
         return value
 
+    # betaaltype: moet exact Automated of Manual zijn
     @field_validator("payment_type")
     def check_payment_type(cls, value):
         if value not in ["Automated", "Manual"]:
             raise ValueError("moet Automated of Manual zijn")
         return value
 
+    # datum: geldige ISO 8601-tijd (bv. 2025-03-05T18:51:53Z); mag leeg zijn
+    # "Z" wordt vervangen door "+00:00" omdat fromisoformat dat verwacht
     @field_validator("shipment_date", "created_at", "updated_at")
     def check_date(cls, value):
         if value is not None:
