@@ -34,18 +34,22 @@ class TransferIn(TransferBase):
             raise ValueError("mag niet leeg zijn")
         return value
 
+    # referentie: "TRF-" gevolgd door precies 6 cijfers (bv. TRF-000001)
     @field_validator("reference")
     def check_reference(cls, value):
         if not re.fullmatch(r"TRF-\d{6}", value):
             raise ValueError("ongeldige transferreferentie")
         return value
 
+    # status: moet exact Scheduled of Processed zijn
     @field_validator("transfer_status")
     def check_status(cls, value):
         if value not in ["Scheduled", "Processed"]:
             raise ValueError("moet Scheduled of Processed zijn")
         return value
 
+    # datum: geldige ISO 8601-tijd (bv. 2024-04-29T10:04:19Z); mag leeg zijn
+    # "Z" wordt vervangen door "+00:00" omdat fromisoformat dat verwacht
     @field_validator("created_at", "updated_at")
     def check_date(cls, value):
         if value is not None:
