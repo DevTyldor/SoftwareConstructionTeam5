@@ -82,12 +82,12 @@ jobs: # Linter
       PGDATABASE: cargohub
       steps:
       - name: Checkout code
-        uses: actions/checkout@v
+        uses: actions/checkout@v5
 
       # on error stop, without it psql ignores sql errors and continues, which is not what we want
       - name: Seed database
         run: psql -v ON_ERROR_STOP=1 -f db/seed.sq
-        
+
       # check if the seeding loaded data
       - name: Check if seeding worked
         run: psql -c "SELECT COUNT(*) FROM clients;"
