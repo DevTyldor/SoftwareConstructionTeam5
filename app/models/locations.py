@@ -33,15 +33,19 @@ class LocationIn(LocationBase):
             raise ValueError("mag niet leeg zijn")
         return value
 
+    # locatiecode: magazijn-type-zone+gang-rek-bak, bv. VGH-AMB-B12-R6-B7
+    # 3 letters - 3 letters - zone A-D + gang 01-12 - rek R1-R6 - bak B1-B8
     @field_validator("code")
     def check_code(cls, value):
         if not re.fullmatch(
-            r"[A-Z]{3}-[A-Z]{3}-[A-D]-(?:[1-9]|1[0-2])-R[1-6]-B[1-8]",
+            r"[A-Z]{3}-[A-Z]{3}-[A-D](?:0[1-9]|1[0-2])-R[1-6]-B[1-8]",
             value,
         ):
             raise ValueError("ongeldige locatiecode")
         return value
 
+    # locatienaam: bv. "Zone B Aisle 12 Rack 6 Bin 7"
+    # zone A-D, gang 1-12 (zonder voorloopnul), rek 1-6, bak 1-8
     @field_validator("name")
     def check_name(cls, value):
         if not re.fullmatch(
@@ -51,6 +55,8 @@ class LocationIn(LocationBase):
             raise ValueError("ongeldige locatienaam")
         return value
 
+    # datum: geldige ISO 8601-tijd (bv. 2024-12-08T10:37:19Z); mag leeg zijn
+    # "Z" wordt vervangen door "+00:00" omdat fromisoformat dat verwacht
     @field_validator("created_at", "updated_at")
     def check_date(cls, value):
         if value is not None:
