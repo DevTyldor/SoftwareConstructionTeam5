@@ -62,7 +62,7 @@ jobs: # Linter
     needs: lint
     services:
       postgres:
-        image: postgres:17
+        image: postgres:19
         env:
           POSTGRES_USER: cargohub
           POSTGRES_PASSWORD: cargohub # no git secrets here, this db only exists during this CI run
@@ -78,24 +78,11 @@ jobs: # Linter
     env: 
       API_BASE_URL: "http://localhost:3000/api/v1"
       TEST_PATH: tests/integration
-      # used by psql
-      PGHOST: localhost
-      PGUSER: cargohub
-      PGPASSWORD: cargohub
-      PGDATABASE: cargohub
       # used by the API to connect to the db
       DATABASE_URL: postgresql://cargohub:cargohub@localhost:5432/cargohub
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
-
-      # Test data is in a private repo so we have to fetch it
-      - name: Checkout test data
-        uses: actions/checkout@v5
-        with:
-          repository: DevTyldor/cargohub-data
-          token: ${{ secrets.TEST_DATA_TOKEN }}
-          path: data
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -105,14 +92,24 @@ jobs: # Linter
 
       - name: Install dependencies
         run: pip install -r requirements.txt
-      # ON_ERROR_STOP without it psql ignores the errors
-      - name: Create tables
-        run: psql -v ON_ERROR_STOP=1 -f db/schema.sql
+      # The servewr with the test data is only reachable via Tailscale (Headscale server)
+      - name: Connect to Tailscale (Headscale)
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.HEADSCALE_AUTHKEY }}
+          args: --login-server=https://headscale.moerman.online
 
-      #Loads all JSON files from data/ into the database
-      #Checks afterwards that the db matches the JSON
-      - name: Import test data
-        run: python db/import_data.py --dsn "$DATABASE_URL"
+      # Copy the db from the server into the local CI db.
+      # Stops after 15 secs if the server cant be reached
+      - name: Copy database from server
+        env: 
+          SERVER_DATABASE_URL: ${{ secrets.SERVER_DATABASE_URL }}
+          PGCONNECT_TIMEOUT: 15
+        run: |
+          docker run --rm --network host \
+          -e SERVER_DATABASE_URL -e DATABASE_URL -e PGCONNECT_TIMEOUT \
+          postgres:19 bash -c \
+          'set -o pipefail; pg_dump "$SERVER_DATABASE_URL" --no-owner --no-privileges | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --quiet'
       
       # Start the new API in the background and wait up to 15sec until it answers.
       # Any HTTP response means the server is running
