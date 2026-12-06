@@ -33,18 +33,22 @@ class ItemTypeIn(ItemTypeBase):
             raise ValueError("mag niet leeg zijn")
         return value
 
+    # naam: letters (ook met accenten), cijfers, spaties, & , - en '
     @field_validator("name")
     def check_name(cls, value):
         if not re.fullmatch(r"[A-Za-z0-9À-ÿ\s&\-']+", value):
             raise ValueError("ongeldige naam")
         return value
 
+    # beschrijving: minimaal 5 tekens
     @field_validator("description")
     def check_description(cls, value):
         if len(value) < 5:
             raise ValueError("beschrijving moet minimaal 5 tekens bevatten")
         return value
 
+    # datum: geldige ISO 8601-tijd (bv. 2025-08-01T15:30:26Z); mag leeg zijn
+    # "Z" wordt vervangen door "+00:00" omdat fromisoformat dat verwacht
     @field_validator("created_at", "updated_at")
     def check_date(cls, value):
         if value is not None:
