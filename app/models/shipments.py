@@ -1,1 +1,83 @@
+import re
+from datetime import datetime
+
+from pydantic import ConfigDict, field_validator
 from sqlmodel import Field, SQLModel
+
+
+class ShipmentBase(SQLModel):
+    id: int = Field(primary_key=True, gt=0)
+    reference: str = Field(max_length=255)
+    order_id: int = Field(foreign_key="orders.id", gt=0)
+    shipment_date: str = Field(max_length=255)
+    shipment_type: str = Field(max_length=255)
+    shipment_status: str = Field(max_length=255)
+    carrier_name: str = Field(max_length=255)
+    shipping_method: str = Field(max_length=255)
+    payment_type: str = Field(max_length=255)
+
+
+# Tabel in de database
+class Shipment(ShipmentBase, table=True):
+    __tablename__ = "shipments"
+
+    created_at: str
+    updated_at: str
+
+
+# Body van POST en PUT
+class ShipmentIn(ShipmentBase):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    created_at: str | None = None
+    updated_at: str | None = None
+
+    @field_validator("*")
+    def check_not_empty(cls, value):
+        if isinstance(value, str) and value.strip() == "":
+            raise ValueError("mag niet leeg zijn")
+        return value
+
+    @field_validator("reference")
+    def check_reference(cls, value):
+        if not re.fullmatch(r"SHP-\d{6}", value):
+            raise ValueError("ongeldige shipmentreferentie")
+        return value
+
+    @field_validator("carrier_name")
+    def check_carrier_name(cls, value):
+        if not re.fullmatch(r"[A-Za-zÀ-ÿ\s]+", value):
+            raise ValueError("ongeldige naam van vervoerder")
+        return value
+
+    @field_validator("shipment_type")
+    def check_shipment_type(cls, value):
+        if value not in ["Incoming", "Outgoing"]:
+            raise ValueError("moet Incoming of Outgoing zijn")
+        return value
+
+    @field_validator("shipment_status")
+    def check_shipment_status(cls, value):
+        if value not in ["Scheduled", "Transit", "Delivered"]:
+            raise ValueError("moet Scheduled, Transit of Delivered zijn")
+        return value
+
+    @field_validator("shipping_method")
+    def check_shipping_method(cls, value):
+        if value not in ["Standard", "Express", "Freight", "Overnight"]:
+            raise ValueError(
+                "moet Standard, Express, Freight of Overnight zijn"
+            )
+        return value
+
+    @field_validator("payment_type")
+    def check_payment_type(cls, value):
+        if value not in ["Automated", "Manual"]:
+            raise ValueError("moet Automated of Manual zijn")
+        return value
+
+    @field_validator("shipment_date", "created_at", "updated_at")
+    def check_date(cls, value):
+        if value is not None:
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return value
