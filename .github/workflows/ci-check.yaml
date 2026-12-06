@@ -76,7 +76,6 @@ jobs: # Linter
           --health-timeout 5s
           --health-retries 10
     env: 
-      # API_KEY: ${{ secrets.API_KEY }}
       API_BASE_URL: "http://localhost:3000/api/v1"
       TEST_PATH: tests/integration
       # used by psql
@@ -89,6 +88,14 @@ jobs: # Linter
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+
+      # Test data is in a private repo so we have to fetch it
+      - name: Checkout test data
+        uses: actions/checkout@v5
+        with:
+          repository: DevTyldor/cargohub-data
+          token: ${{ secrets.TEST_DATA_TOKEN }}
+          path: data
 
       - name: Set up Python ${{ env.PYTHON_VERSION }}
         uses: actions/setup-python@v6
