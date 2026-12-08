@@ -7,7 +7,7 @@ from sqlmodel import Field, SQLModel
 
 
 class TransferBase(SQLModel):
-    id: int = Field(primary_key=True, gt=0)
+    id: int = Field(gt=0)
     reference: str = Field(max_length=255)
     from_location_id: int = Field(gt=0)
     to_location_id: int = Field(gt=0)
@@ -18,6 +18,7 @@ class TransferBase(SQLModel):
 class Transfer(TransferBase, table=True):
     __tablename__ = "transfers"
 
+    row_no: int | None = Field(default=None, primary_key=True)
     created_at: str | None = None
     updated_at: str
 

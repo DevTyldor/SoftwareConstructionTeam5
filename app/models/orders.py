@@ -7,7 +7,7 @@ from sqlmodel import Field, SQLModel
 
 
 class OrderBase(SQLModel):
-    id: int = Field(primary_key=True, gt=0)
+    id: int = Field(gt=0)
     client_id: int = Field(gt=0)
     order_date: str = Field(max_length=255)
     request_date: str = Field(max_length=255)
@@ -24,6 +24,7 @@ class OrderBase(SQLModel):
 class Order(OrderBase, table=True):
     __tablename__ = "orders"
 
+    row_no: int | None = Field(default=None, primary_key=True)
     id_text: str | None = None
     created_at: str
     updated_at: str
