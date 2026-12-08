@@ -1,0 +1,63 @@
+# Radon check for the new API (app/).
+
+name: Radon
+
+on:
+  pull_request:
+    branches: [ dev, main ]
+  push:
+    branches: [ dev ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  radon:
+    name: Radon
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install radon
+        run: pip install radon==6.0.1
+
+      # cc = cyclomatische complexiteit | hoeveel wegen (if, for, while) er door een functie gaan
+      # hoe lager hoe beter, A is goed en F is slecht
+
+      # mi = Maintainability index, cijfer van 0 tot 100 hoe makkelijk een bestand te onderhouden is
+      # hoe hoger hoe beter, A is goed en C is slecht
+      - name: Run radon
+        run: |
+          {
+            echo "### Cyclomatic complexity"
+            echo '```'
+            radon cc app -s -a
+            echo '```'
+            echo "### Maintainability index"
+            echo '```'
+            radon mi app -s
+            echo '```'
+          } > radon-report.md
+          cat radon-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload radon report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: radon-report
+          path: radon-report.md
