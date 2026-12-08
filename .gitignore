@@ -33,5 +33,7 @@ __pycache__/
 requests.rest
 tests/integration/temp.py
 
+# coverage reports
+.coverage
 # github secrets
 .secrets
