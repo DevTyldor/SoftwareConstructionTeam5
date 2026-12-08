@@ -4,3 +4,12 @@ fastapi==0.162.5
 uvicorn==0.54.0
 psycopg[binary]==3.3.9
 python-dotenv==1.2.4
+iniconfig==2.3.0
+packaging==26.3
+pillow==12.3.0
+pluggy==1.6.0
+Pygments==2.21.0
+pytest==9.1.1
+reportlab==5.0.1
+requests==2.34.2
+urllib3==2.8.0

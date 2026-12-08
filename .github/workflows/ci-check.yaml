@@ -1,0 +1,185 @@
+# CI pipeline for CargoHub API.
+# Runs on pull requests to dev/main, on pushes to dev, and can be started manually.
+# Stages: linter -> integration tests against the running API -> Docker build + diagrams
+
+name: CI
+
+on:
+  pull_request:
+    branches: [ dev, main ]
+  push:
+    branches: [ dev ]
+  workflow_dispatch:
+    # inputs:
+    #   suite:
+    #     description: "Which tests to run"
+    #     type: choice
+    #     options: [all, unit, integration]
+    #     default: all
+
+# Only run the newest commit per branch/PR, cancel any previous runs.
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+#contents: read to check out the code
+# pull-requests: write -> post the test report as PR comment
+
+permissions:
+  contents: read
+  pull-requests: write
+
+env:
+  PYTHON_VERSION: "3.11"
+
+jobs: # Linter
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+        
+      - name: Install ruff
+        run: pip install ruff
+      
+      # E9 = syntax errors, F63 = invalid comparisons, F7 = misplaced statements, F82 = undefined names
+      - name: Run ruff
+        run: ruff check app tests --select E9,F63,F7,F82 --output-format=github
+  
+  # integreation tests start postgres + the API and run the tests against it
+  integration-tests:
+    name: Integration tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: lint
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: cargohub
+          POSTGRES_PASSWORD: cargohub # no git secrets here, this db only exists during this CI run
+          POSTGRES_DB: cargohub
+        ports:
+          - 5432:5432
+        # wait until postgres is ready to accept connections otherwise the seeding step fails
+        options: >-
+          --health-cmd "pg_isready -U cargohub -d cargohub"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env: 
+      API_BASE_URL: "http://localhost:3000/api/v1"
+      TEST_PATH: tests/integration
+      # used by the API to connect to the db
+      DATABASE_URL: postgresql://cargohub:cargohub@localhost:5432/cargohub
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      # The servewr with the test data is only reachable via Tailscale (Headscale server)
+      - name: Connect to Tailscale (Headscale)
+        uses: tailscale/github-action@v4
+        with:
+          authkey: ${{ secrets.HEADSCALE_AUTHKEY }}
+          args: --login-server=https://headscale.moerman.online
+
+      # Copy the db from the server into the local CI db.
+      # Stops after 15 secs if the server cant be reached
+      - name: Copy database from server
+        env: 
+          SERVER_DATABASE_URL: ${{ secrets.SERVER_DATABASE_URL }}
+          PGCONNECT_TIMEOUT: 15
+        run: |
+          docker run --rm --network host \
+          -e SERVER_DATABASE_URL -e DATABASE_URL -e PGCONNECT_TIMEOUT \
+          postgres:19 bash -c \
+          'set -o pipefail; pg_dump "$SERVER_DATABASE_URL" --no-owner --no-privileges | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --quiet'
+      
+      # Start the new API in the background and wait up to 15sec until it answers.
+      # Any HTTP response means the server is running
+      - name: Start API server
+        run: |
+          nohup python -m app > server.log 2>&1 &
+          for attempt in {1..15}; do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$API_BASE_URL/clients/1" || true)
+            if [ "$STATUS" != "000" ]; then
+              echo "Server is up and running, nice!"
+              exit 0
+            fi
+            echo "Attempt $attempt: HTTP $STATUS"
+            sleep 1
+          done
+          echo "Server failed to start. Check server.log for details."
+          cat server.log
+          exit 1
+
+      # Run the integration tests using pytest and generate a JUnit XML report for the test results.
+      - name: Run integration tests
+        shell: bash
+        run: pytest "$TEST_PATH" -v -rA --junitxml=integration-tests-report.xml | tee pytest-output.txt
+
+      # Filter results and add to respective passed and fail files
+      # Passed: passed-tests.md
+      # Failed: failed-tests.md
+      - name: Filter and build test results
+        if: always()
+        run: |
+          touch pytest-output.txt
+          PASSED=$(grep -E '^PASSED' pytest-output.txt; true)
+          FAILED=$(grep -E '^(FAILED|ERROR)' pytest-output.txt; true)
+          PASSED_COUNT=$(grep -cE '^PASSED' pytest-output.txt; true)
+          FAILED_COUNT=$(grep -cE '^(FAILED|ERROR)' pytest-output.txt; true)
+          TOTAL=$((PASSED_COUNT + FAILED_COUNT))
+          {
+            echo "### Failed tests ($FAILED_COUNT of $TOTAL)"
+            echo '```Start```'
+            if [ -n "$FAILED" ]; then
+              printf '%s\n' "$FAILED"
+            else
+              echo "No failed tests."
+            fi
+            echo '```END```'
+          } > failed-tests.md
+
+          {
+            echo "### Passed tests ($PASSED_COUNT of $TOTAL)"
+            echo '```Start```'
+            if [ -n "$PASSED" ]; then
+              printf '%s\n' "$PASSED"
+            else
+              echo "No passed tests."
+            fi
+            echo '```END```'
+          } > passed-tests.md
+      # Add the test results as comments
+      - name: Comment PASSED results on PR
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          file-path: passed-tests.md
+          comment-tag: passed-tests
+      
+      - name: Comment FAILED results on PR
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          file-path: failed-tests.md
+          comment-tag: failed-tests

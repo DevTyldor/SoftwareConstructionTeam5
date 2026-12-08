@@ -32,3 +32,6 @@ __pycache__/
 # manual tests
 requests.rest
 tests/integration/temp.py
+
+# github secrets
+.secrets
