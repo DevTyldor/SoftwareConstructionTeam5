@@ -68,16 +68,6 @@ class OrderIn(OrderBase):
         return value
 
 
-class OrderItem(SQLModel, table=True):
-    __tablename__ = "order_items"
-
-    id: int | None = Field(default=None, primary_key=True)
-    order_id: int = Field(index=True)
-    item_id: int = Field(foreign_key="items.id")
-    amount: int
-    unit_price: float | None = None
-
-
 # body van PUT /orders/{id}/items
 class OrderItemIn(SQLModel):
     model_config = ConfigDict(strict=True)
