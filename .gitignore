@@ -35,3 +35,5 @@ tests/integration/temp.py
 
 # coverage reports
 .coverage
+# github secrets
+.secrets
