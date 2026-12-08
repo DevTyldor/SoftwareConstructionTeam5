@@ -61,3 +61,20 @@ jobs:
         with:
           name: radon-report
           path: radon-report.md
+
+      # faalt als een functie rank C of slechter heeft (cc 11 of hoger)
+      # of als een bestand rank B of slechter heeft (mi onder de 20)
+      # radon faalt zelf nooit dus we checken of hij iets print
+      # -n C laat alleen C of slechter zien, -n B alleen B of slechter
+      # is CC of MI niet leeg dan exit 1 en wordt de check rood
+      - name: Check radon limits
+        run: |
+          CC=$(radon cc app -s -n C)
+          MI=$(radon mi app -s -n B)
+          if [ -n "$CC" ] || [ -n "$MI" ]; then
+            echo "Code is too complex:"
+            echo "$CC"
+            echo "$MI"
+            exit 1
+          fi
+          echo "All code is inside the radon limits"
