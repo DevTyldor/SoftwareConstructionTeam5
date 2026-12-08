@@ -1,0 +1,80 @@
+# Radon check for the new API (app/).
+
+name: Radon
+
+on:
+  pull_request:
+    branches: [ dev, main ]
+  push:
+    branches: [ dev ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  radon:
+    name: Radon
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install radon
+        run: pip install radon==6.0.1
+
+      # cc = cyclomatische complexiteit | hoeveel wegen (if, for, while) er door een functie gaan
+      # hoe lager hoe beter, A is goed en F is slecht
+
+      # mi = Maintainability index, cijfer van 0 tot 100 hoe makkelijk een bestand te onderhouden is
+      # hoe hoger hoe beter, A is goed en C is slecht
+      - name: Run radon
+        run: |
+          {
+            echo "### Cyclomatic complexity"
+            echo '```'
+            radon cc app -s -a
+            echo '```'
+            echo "### Maintainability index"
+            echo '```'
+            radon mi app -s
+            echo '```'
+          } > radon-report.md
+          cat radon-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload radon report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: radon-report
+          path: radon-report.md
+
+      # faalt als een functie rank C of slechter heeft (cc 11 of hoger)
+      # of als een bestand rank B of slechter heeft (mi onder de 20)
+      # radon faalt zelf nooit dus we checken of hij iets print
+      # -n C laat alleen C of slechter zien, -n B alleen B of slechter
+      # is CC of MI niet leeg dan exit 1 en wordt de check rood
+      - name: Check radon limits
+        run: |
+          CC=$(radon cc app -s -n C)
+          MI=$(radon mi app -s -n B)
+          if [ -n "$CC" ] || [ -n "$MI" ]; then
+            echo "Code is too complex:"
+            echo "$CC"
+            echo "$MI"
+            exit 1
+          fi
+          echo "All code is inside the radon limits"
