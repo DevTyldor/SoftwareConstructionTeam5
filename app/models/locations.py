@@ -7,7 +7,7 @@ from sqlmodel import Field, SQLModel
 
 
 class LocationBase(SQLModel):
-    id: int = Field(primary_key=True, gt=0)
+    id: int = Field(gt=0)
     warehouse_id: int = Field(gt=0)
     code: str = Field(max_length=255)
     name: str = Field(max_length=255)
@@ -17,6 +17,7 @@ class LocationBase(SQLModel):
 class Location(LocationBase, table=True):
     __tablename__ = "locations"
 
+    row_no: int | None = Field(default=None, primary_key=True)
     id_text: str | None = None
     created_at: str
     updated_at: str

@@ -7,7 +7,7 @@ from sqlmodel import Field, SQLModel
 
 
 class OrderBase(SQLModel):
-    id: int = Field(primary_key=True, gt=0)
+    id: int = Field(gt=0)
     client_id: int = Field(gt=0)
     order_date: str = Field(max_length=255)
     request_date: str = Field(max_length=255)
@@ -24,6 +24,7 @@ class OrderBase(SQLModel):
 class Order(OrderBase, table=True):
     __tablename__ = "orders"
 
+    row_no: int | None = Field(default=None, primary_key=True)
     id_text: str | None = None
     created_at: str
     updated_at: str
@@ -66,16 +67,6 @@ class OrderIn(OrderBase):
         if value is not None:
             datetime.fromisoformat(value.replace("Z", "+00:00"))
         return value
-
-
-class OrderItem(SQLModel, table=True):
-    __tablename__ = "order_items"
-
-    id: int | None = Field(default=None, primary_key=True)
-    order_id: int = Field(index=True)
-    item_id: int = Field(foreign_key="items.id")
-    amount: int
-    unit_price: float | None = None
 
 
 # body van PUT /orders/{id}/items

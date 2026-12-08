@@ -7,7 +7,7 @@ from sqlmodel import Field, SQLModel
 
 
 class ItemBase(SQLModel):
-    id: int = Field(primary_key=True, gt=0)
+    id: int = Field(gt=0)
     code: str = Field(max_length=255)
     description: str = Field(max_length=255)
     barcode: str = Field(max_length=255)
@@ -29,6 +29,7 @@ class ItemBase(SQLModel):
 class Item(ItemBase, table=True):
     __tablename__ = "items"
 
+    row_no: int | None = Field(default=None, primary_key=True)
     unit_weight_text: str | None = None
     created_at: str | None = None
     updated_at: str

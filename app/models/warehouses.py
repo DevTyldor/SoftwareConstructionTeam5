@@ -7,7 +7,7 @@ from sqlmodel import Field, SQLModel
 
 
 class WarehouseBase(SQLModel):
-    id: int = Field(primary_key=True, gt=0)
+    id: int = Field(gt=0)
     code: str = Field(max_length=255)
     name: str = Field(max_length=255)
     address: str = Field(max_length=255)
@@ -24,6 +24,7 @@ class WarehouseBase(SQLModel):
 class Warehouse(WarehouseBase, table=True):
     __tablename__ = "warehouses"
 
+    row_no: int | None = Field(default=None, primary_key=True)
     id_text: str | None = None
     created_at: str
     updated_at: str

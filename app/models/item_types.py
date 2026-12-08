@@ -7,7 +7,7 @@ from sqlmodel import Field, SQLModel
 
 
 class ItemTypeBase(SQLModel):
-    id: int = Field(primary_key=True, gt=0)
+    id: int = Field(gt=0)
     name: str = Field(max_length=255)
     description: str = Field(max_length=255)
 
@@ -16,6 +16,7 @@ class ItemTypeBase(SQLModel):
 class ItemType(ItemTypeBase, table=True):
     __tablename__ = "item_types"
 
+    row_no: int | None = Field(default=None, primary_key=True)
     id_text: str | None = None
     created_at: str | None = None
     updated_at: str
