@@ -64,15 +64,16 @@ def test_post_supplier(_data):
 
     new_supplier = make_supplier(99901)
 
-    response = requests.post(url, json=new_supplier, headers={'API_KEY': _data['api_key']})
+    try:
+        response = requests.post(url, json=new_supplier, headers={'API_KEY': _data['api_key']})
 
-    assert response.status_code == 201
+        assert response.status_code == 201
 
-    response = requests.get(url + '/99901', headers={'API_KEY': _data['api_key']})
-    assert response.json() is not None
-    assert response.json()['name'] == 'qwerty'
-
-    requests.delete(url + '/99901', headers={'API_KEY': _data['api_key']})
+        response = requests.get(url + '/99901', headers={'API_KEY': _data['api_key']})
+        assert response.json() is not None
+        assert response.json()['name'] == 'qwerty'
+    finally:
+        requests.delete(url + '/99901', headers={'API_KEY': _data['api_key']})
 
 
 def test_put_supplier(_data):
@@ -82,16 +83,15 @@ def test_put_supplier(_data):
     changed = dict(original)
     changed['name'] = 'qwerty'
 
-    response = requests.put(url, json=changed, headers={'API_KEY': _data['api_key']})
+    try:
+        response = requests.put(url, json=changed, headers={'API_KEY': _data['api_key']})
 
-    assert response.status_code == 200
+        assert response.status_code == 200
 
-    response = requests.get(url, headers={'API_KEY': _data['api_key']})
-    name = response.json()['name']
-
-    requests.put(url, json=original, headers={'API_KEY': _data['api_key']})
-
-    assert name == 'qwerty'
+        response = requests.get(url, headers={'API_KEY': _data['api_key']})
+        assert response.json()['name'] == 'qwerty'
+    finally:
+        requests.put(url, json=original, headers={'API_KEY': _data['api_key']})
 
 
 def test_delete_supplier(_data):
