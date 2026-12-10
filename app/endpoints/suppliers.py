@@ -86,3 +86,45 @@ def add_supplier(supplier: SupplierIn, connection=Depends(get_connection)):
     connection.execute(sql, values)
 
     return Response(status_code=201)
+
+
+@router.put("/{supplier_id}")
+def update_supplier(supplier_id: int, supplier: SupplierIn, connection=Depends(get_connection)):
+    if supplier_id <= 0:
+        raise HTTPException(status_code=404)
+
+    if supplier.id != supplier_id:
+        raise HTTPException(status_code=400)
+
+    sql = "SELECT row_no FROM suppliers WHERE id = %s ORDER BY row_no LIMIT 1"
+    row = connection.execute(sql, (supplier_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404)
+
+    now = get_timestamp()
+
+    sql = """
+        UPDATE suppliers
+        SET code = %s, name = %s, address = %s, city = %s, zip_code = %s,
+            province = %s, country = %s, contact_name = %s, phone_number = %s,
+            reference = %s, created_at = %s, updated_at = %s
+        WHERE row_no = %s
+    """
+    values = (
+        supplier.code,
+        supplier.name,
+        supplier.address,
+        supplier.city,
+        supplier.zip_code,
+        supplier.province,
+        supplier.country,
+        supplier.contact_name,
+        supplier.phone_number,
+        supplier.reference,
+        supplier.created_at,
+        now,
+        row["row_no"],
+    )
+    connection.execute(sql, values)
+
+    return Response(status_code=200)
