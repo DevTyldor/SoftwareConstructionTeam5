@@ -10,6 +10,13 @@ from app.rows import row_to_json, rows_to_json
 router = APIRouter(prefix="/api/v1/item_groups", dependencies=[Depends(check_access)])
 
 
+def get_timestamp():
+    # https://stackoverflow.com/a/63731605
+    # https://stackoverflow.com/a/10944136
+    # https://www.geeksforgeeks.org/python/how-to-remove-timezone-information-from-datetime-object-in-python/
+    return datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
+
+
 @router.get("")
 def get_item_groups(connection=Depends(get_connection)):
     sql = "SELECT * FROM item_groups ORDER BY row_no"
@@ -57,10 +64,7 @@ def add_item_group(item_group: ItemGroupIn, connection=Depends(get_connection)):
     if existing is not None:
         raise HTTPException(status_code=409)
 
-    # https://stackoverflow.com/a/63731605
-    # https://stackoverflow.com/a/10944136
-    # https://www.geeksforgeeks.org/python/how-to-remove-timezone-information-from-datetime-object-in-python/
-    now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
+    now = get_timestamp()
 
     sql = """
         INSERT INTO item_groups (id, name, description, created_at, updated_at)
@@ -70,3 +74,28 @@ def add_item_group(item_group: ItemGroupIn, connection=Depends(get_connection)):
     connection.execute(sql, values)
 
     return Response(status_code=201)
+
+
+@router.put("/{item_group_id}")
+def update_item_group(item_group_id: int, item_group: ItemGroupIn, connection=Depends(get_connection)):
+    if item_group_id <= 0:
+        raise HTTPException(status_code=404)
+
+    if item_group.id != item_group_id:
+        raise HTTPException(status_code=400)
+
+    sql = "SELECT row_no FROM item_groups WHERE id = %s ORDER BY row_no LIMIT 1"
+    row = connection.execute(sql, (item_group_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404)
+
+    sql = """
+        UPDATE item_groups
+        SET name = %s, description = %s, created_at = %s, updated_at = %s
+        WHERE row_no = %s
+    """
+    now = get_timestamp()
+    values = (item_group.name, item_group.description, item_group.created_at, now, row["row_no"])
+    connection.execute(sql, values)
+
+    return Response(status_code=200)
