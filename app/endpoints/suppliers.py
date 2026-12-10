@@ -1,10 +1,20 @@
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.auth import check_access
 from app.database import get_connection
+from app.models.suppliers import SupplierIn
 from app.rows import row_to_json, rows_to_json
 
 router = APIRouter(prefix="/api/v1/suppliers", dependencies=[Depends(check_access)])
+
+
+def get_timestamp():
+    # https://stackoverflow.com/a/63731605
+    # https://stackoverflow.com/a/10944136
+    # https://www.geeksforgeeks.org/python/how-to-remove-timezone-information-from-datetime-object-in-python/
+    return datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
 
 
 @router.get("")
@@ -40,3 +50,39 @@ def get_items_of_supplier(supplier_id: int, connection=Depends(get_connection)):
     sql = "SELECT * FROM items WHERE supplier_id = %s ORDER BY row_no"
     rows = connection.execute(sql, (supplier_id,)).fetchall()
     return rows_to_json(rows)
+
+
+@router.post("")
+def add_supplier(supplier: SupplierIn, connection=Depends(get_connection)):
+    sql = "SELECT id FROM suppliers WHERE id = %s LIMIT 1"
+    existing = connection.execute(sql, (supplier.id,)).fetchone()
+    if existing is not None:
+        raise HTTPException(status_code=409)
+
+    now = get_timestamp()
+
+    sql = """
+        INSERT INTO suppliers (
+            id, code, name, address, city, zip_code, province, country,
+            contact_name, phone_number, reference, created_at, updated_at
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+    """
+    values = (
+        supplier.id,
+        supplier.code,
+        supplier.name,
+        supplier.address,
+        supplier.city,
+        supplier.zip_code,
+        supplier.province,
+        supplier.country,
+        supplier.contact_name,
+        supplier.phone_number,
+        supplier.reference,
+        now,
+        now,
+    )
+    connection.execute(sql, values)
+
+    return Response(status_code=201)
