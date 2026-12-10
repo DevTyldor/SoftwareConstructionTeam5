@@ -128,3 +128,19 @@ def update_supplier(supplier_id: int, supplier: SupplierIn, connection=Depends(g
     connection.execute(sql, values)
 
     return Response(status_code=200)
+
+
+@router.delete("/{supplier_id}")
+def delete_supplier(supplier_id: int, connection=Depends(get_connection)):
+    if supplier_id <= 0:
+        raise HTTPException(status_code=404)
+
+    sql = "SELECT row_no FROM suppliers WHERE id = %s ORDER BY row_no LIMIT 1"
+    row = connection.execute(sql, (supplier_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404)
+
+    sql = "DELETE FROM suppliers WHERE row_no = %s"
+    connection.execute(sql, (row["row_no"],))
+
+    return Response(status_code=200)
