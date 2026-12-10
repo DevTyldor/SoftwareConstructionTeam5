@@ -43,6 +43,10 @@ def check_access(request: Request, api_key: str = Security(api_key_header), conn
     # /api/v1/item_types/1 | is dan nu: item_types
     resource = request.url.path.split("/")[3]
 
+    # /api/v2/reports/orders | rapport van orders (dus de rechten van orders)
+    if resource == "reports":
+        resource = request.url.path.split("/")[4]
+
     permission = get_permission(connection, user["app"], resource)
     if permission is None:
         raise HTTPException(status_code=403, detail="Access denied to this resource.")
