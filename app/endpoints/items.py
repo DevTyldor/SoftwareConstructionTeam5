@@ -134,3 +134,53 @@ def add_item(item: ItemIn, connection=Depends(get_connection)):
         raise HTTPException(status_code=409)
 
     return Response(status_code=201)
+
+
+@router.put("/{item_id}")
+def update_item(item_id: int, item: ItemIn, connection=Depends(get_connection)):
+    if item_id <= 0:
+        raise HTTPException(status_code=404)
+
+    if item.id != item_id:
+        raise HTTPException(status_code=400)
+
+    sql = "SELECT id FROM items WHERE id = %s"
+    row = connection.execute(sql, (item_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404)
+
+    now = get_timestamp()
+
+    sql = """
+        UPDATE items
+        SET code = %s, description = %s, barcode = %s, model_number = %s,
+            commodity_code = %s, unit_weight = %s, unit_weight_text = NULL,
+            item_line_id = %s, item_group_id = %s, item_type_id = %s,
+            min_purchase_qty = %s, case_size = %s, packaging_type = %s,
+            order_multiple = %s, supplier_id = %s, supplier_sku = %s,
+            created_at = %s, updated_at = %s
+        WHERE id = %s
+    """
+    values = (
+        item.code,
+        item.description,
+        item.barcode,
+        item.model_number,
+        item.commodity_code,
+        item.unit_weight,
+        item.item_line_id,
+        item.item_group_id,
+        item.item_type_id,
+        item.min_purchase_qty,
+        item.case_size,
+        item.packaging_type,
+        item.order_multiple,
+        item.supplier_id,
+        item.supplier_sku,
+        item.created_at,
+        now,
+        item_id,
+    )
+    connection.execute(sql, values)
+
+    return Response(status_code=200)
