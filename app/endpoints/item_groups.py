@@ -99,3 +99,24 @@ def update_item_group(item_group_id: int, item_group: ItemGroupIn, connection=De
     connection.execute(sql, values)
 
     return Response(status_code=200)
+
+
+@router.delete("/{item_group_id}")
+def delete_item_group(item_group_id: int, connection=Depends(get_connection)):
+    if item_group_id <= 0:
+        raise HTTPException(status_code=404)
+
+    sql = "SELECT row_no FROM item_groups WHERE id = %s ORDER BY row_no LIMIT 1"
+    row = connection.execute(sql, (item_group_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404)
+
+    sql = "SELECT id FROM items WHERE item_group_id = %s LIMIT 1"
+    item = connection.execute(sql, (item_group_id,)).fetchone()
+    if item is not None:
+        raise HTTPException(status_code=409)
+
+    sql = "DELETE FROM item_groups WHERE row_no = %s"
+    connection.execute(sql, (row["row_no"],))
+
+    return Response(status_code=200)
