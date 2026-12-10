@@ -1,10 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from psycopg.errors import UniqueViolation
 
 from app.auth import check_access
 from app.database import get_connection
+from app.models.item_lines import ItemLineIn
 from app.rows import row_to_json, rows_to_json
 
 router = APIRouter(prefix="/api/v1/item_lines", dependencies=[Depends(check_access)])
+
+
+def get_timestamp():
+    # https://stackoverflow.com/a/63731605
+    # https://stackoverflow.com/a/10944136
+    # https://www.geeksforgeeks.org/python/how-to-remove-timezone-information-from-datetime-object-in-python/
+    return datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
 
 
 @router.get("")
@@ -45,3 +56,25 @@ def get_items_in_item_line(item_line_id: int, connection=Depends(get_connection)
         item_ids.append(row["id"])
 
     return item_ids
+
+
+@router.post("")
+def add_item_line(item_line: ItemLineIn, connection=Depends(get_connection)):
+    sql = "SELECT id FROM item_lines WHERE id = %s"
+    existing = connection.execute(sql, (item_line.id,)).fetchone()
+    if existing is not None:
+        raise HTTPException(status_code=409)
+
+    now = get_timestamp()
+
+    sql = """
+        INSERT INTO item_lines (id, name, description, created_at, updated_at)
+        VALUES (%s, %s, %s, %s, %s)
+    """
+    values = (item_line.id, item_line.name, item_line.description, now, now)
+    try:
+        connection.execute(sql, values)
+    except UniqueViolation:
+        raise HTTPException(status_code=409)
+
+    return Response(status_code=201)
