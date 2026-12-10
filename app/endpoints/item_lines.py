@@ -103,3 +103,24 @@ def update_item_line(item_line_id: int, item_line: ItemLineIn, connection=Depend
     connection.execute(sql, values)
 
     return Response(status_code=200)
+
+
+@router.delete("/{item_line_id}")
+def delete_item_line(item_line_id: int, connection=Depends(get_connection)):
+    if item_line_id <= 0:
+        raise HTTPException(status_code=404)
+
+    sql = "SELECT id FROM item_lines WHERE id = %s"
+    row = connection.execute(sql, (item_line_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404)
+
+    sql = "SELECT id FROM items WHERE item_line_id = %s LIMIT 1"
+    item = connection.execute(sql, (item_line_id,)).fetchone()
+    if item is not None:
+        raise HTTPException(status_code=409)
+
+    sql = "DELETE FROM item_lines WHERE id = %s"
+    connection.execute(sql, (item_line_id,))
+
+    return Response(status_code=200)
