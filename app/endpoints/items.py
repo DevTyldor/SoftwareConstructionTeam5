@@ -1,10 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from psycopg.errors import UniqueViolation
 
 from app.auth import check_access
 from app.database import get_connection
+from app.models.items import ItemIn
 from app.rows import row_to_json, rows_to_json
 
 router = APIRouter(prefix="/api/v1/items", dependencies=[Depends(check_access)])
+
+
+def get_timestamp():
+    # https://stackoverflow.com/a/63731605
+    # https://stackoverflow.com/a/10944136
+    # https://www.geeksforgeeks.org/python/how-to-remove-timezone-information-from-datetime-object-in-python/
+    return datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
 
 
 @router.get("")
@@ -72,3 +83,54 @@ def get_inventory_totals_of_item(item_id: int, connection=Depends(get_connection
         "total_available": total_available,
     }
     return totals
+
+
+@router.post("")
+def add_item(item: ItemIn, connection=Depends(get_connection)):
+    sql = "SELECT id FROM items WHERE id = %s"
+    existing = connection.execute(sql, (item.id,)).fetchone()
+    if existing is not None:
+        raise HTTPException(status_code=409)
+
+    sql = "SELECT id FROM item_lines WHERE id = %s"
+    item_line = connection.execute(sql, (item.item_line_id,)).fetchone()
+    if item_line is None:
+        raise HTTPException(status_code=400)
+
+    now = get_timestamp()
+
+    sql = """
+        INSERT INTO items (
+            id, code, description, barcode, model_number, commodity_code,
+            unit_weight, item_line_id, item_group_id, item_type_id,
+            min_purchase_qty, case_size, packaging_type, order_multiple,
+            supplier_id, supplier_sku, created_at, updated_at
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+    """
+    values = (
+        item.id,
+        item.code,
+        item.description,
+        item.barcode,
+        item.model_number,
+        item.commodity_code,
+        item.unit_weight,
+        item.item_line_id,
+        item.item_group_id,
+        item.item_type_id,
+        item.min_purchase_qty,
+        item.case_size,
+        item.packaging_type,
+        item.order_multiple,
+        item.supplier_id,
+        item.supplier_sku,
+        now,
+        now,
+    )
+    try:
+        connection.execute(sql, values)
+    except UniqueViolation:
+        raise HTTPException(status_code=409)
+
+    return Response(status_code=201)
