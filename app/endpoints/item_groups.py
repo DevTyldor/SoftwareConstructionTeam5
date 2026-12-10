@@ -1,7 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.auth import check_access
 from app.database import get_connection
+from app.models.item_groups import ItemGroupIn
 from app.rows import row_to_json, rows_to_json
 
 router = APIRouter(prefix="/api/v1/item_groups", dependencies=[Depends(check_access)])
@@ -45,3 +48,25 @@ def get_items_in_item_group(item_group_id: int, connection=Depends(get_connectio
         item_ids.append(row["id"])
 
     return item_ids
+
+
+@router.post("")
+def add_item_group(item_group: ItemGroupIn, connection=Depends(get_connection)):
+    sql = "SELECT id FROM item_groups WHERE id = %s LIMIT 1"
+    existing = connection.execute(sql, (item_group.id,)).fetchone()
+    if existing is not None:
+        raise HTTPException(status_code=409)
+
+    # https://stackoverflow.com/a/63731605
+    # https://stackoverflow.com/a/10944136
+    # https://www.geeksforgeeks.org/python/how-to-remove-timezone-information-from-datetime-object-in-python/
+    now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
+
+    sql = """
+        INSERT INTO item_groups (id, name, description, created_at, updated_at)
+        VALUES (%s, %s, %s, %s, %s)
+    """
+    values = (item_group.id, item_group.name, item_group.description, now, now)
+    connection.execute(sql, values)
+
+    return Response(status_code=201)
