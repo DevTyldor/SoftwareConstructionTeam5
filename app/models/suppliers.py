@@ -41,10 +41,10 @@ class SupplierIn(SupplierBase):
             raise ValueError("mag niet leeg zijn")
         return value
 
-    # suppliercode: "SUP-" gevolgd door precies 4 cijfers (bv. SUP-0001)
+    # suppliercode: "SUP-" gevolgd door minimaal 4 cijfers (bv. SUP-0001 of SUP-10000)
     @field_validator("code")
     def check_code(cls, value):
-        if not re.fullmatch(r"SUP-\d{4}", value):
+        if not re.fullmatch(r"SUP-\d{4,}", value):
             raise ValueError("ongeldige suppliercode")
         return value
 
