@@ -25,3 +25,23 @@ def get_item_line(item_line_id: int, connection=Depends(get_connection)):
         raise HTTPException(status_code=404)
 
     return row_to_json(row)
+
+
+@router.get("/{item_line_id}/items")
+def get_items_in_item_line(item_line_id: int, connection=Depends(get_connection)):
+    if item_line_id <= 0:
+        raise HTTPException(status_code=404)
+
+    sql = "SELECT id FROM item_lines WHERE id = %s"
+    item_line = connection.execute(sql, (item_line_id,)).fetchone()
+    if item_line is None:
+        raise HTTPException(status_code=404)
+
+    sql = "SELECT id FROM items WHERE item_line_id = %s ORDER BY row_no"
+    rows = connection.execute(sql, (item_line_id,)).fetchall()
+
+    item_ids = []
+    for row in rows:
+        item_ids.append(row["id"])
+
+    return item_ids
