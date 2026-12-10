@@ -184,3 +184,19 @@ def update_item(item_id: int, item: ItemIn, connection=Depends(get_connection)):
     connection.execute(sql, values)
 
     return Response(status_code=200)
+
+
+@router.delete("/{item_id}")
+def delete_item(item_id: int, connection=Depends(get_connection)):
+    if item_id <= 0:
+        raise HTTPException(status_code=404)
+
+    sql = "SELECT id FROM items WHERE id = %s"
+    row = connection.execute(sql, (item_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404)
+
+    sql = "DELETE FROM items WHERE id = %s"
+    connection.execute(sql, (item_id,))
+
+    return Response(status_code=200)
