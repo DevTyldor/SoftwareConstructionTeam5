@@ -182,7 +182,7 @@ def test_post_supplier_existing_id(_data):
     requests.delete(url + '/99904', headers={'API_KEY': _data['api_key']})
     requests.delete(url + '/99904', headers={'API_KEY': _data['api_key']})
 
-    assert status_code == 400
+    assert status_code == 409
 
 
 def test_put_supplier_different_id_in_body(_data):
