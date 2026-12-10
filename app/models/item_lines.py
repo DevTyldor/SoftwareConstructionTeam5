@@ -32,10 +32,10 @@ class ItemLineIn(ItemLineBase):
             raise ValueError("mag niet leeg zijn")
         return value
 
-    # naam: letters (ook met accenten), cijfers, spaties, &, - en '
+    # naam: letters (ook met accenten), cijfers, spaties, komma's, &, - en '
     @field_validator("name")
     def check_name(cls, value):
-        if not re.fullmatch(r"[A-Za-z0-9À-ÿ\s&\-']+", value):
+        if not re.fullmatch(r"[A-Za-z0-9À-ÿ\s,&\-']+", value):
             raise ValueError("ongeldige naam")
         return value
 

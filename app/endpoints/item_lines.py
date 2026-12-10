@@ -78,3 +78,28 @@ def add_item_line(item_line: ItemLineIn, connection=Depends(get_connection)):
         raise HTTPException(status_code=409)
 
     return Response(status_code=201)
+
+
+@router.put("/{item_line_id}")
+def update_item_line(item_line_id: int, item_line: ItemLineIn, connection=Depends(get_connection)):
+    if item_line_id <= 0:
+        raise HTTPException(status_code=404)
+
+    if item_line.id != item_line_id:
+        raise HTTPException(status_code=400)
+
+    sql = "SELECT id FROM item_lines WHERE id = %s"
+    row = connection.execute(sql, (item_line_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404)
+
+    sql = """
+        UPDATE item_lines
+        SET name = %s, description = %s, created_at = %s, updated_at = %s
+        WHERE id = %s
+    """
+    now = get_timestamp()
+    values = (item_line.name, item_line.description, item_line.created_at, now, item_line_id)
+    connection.execute(sql, values)
+
+    return Response(status_code=200)
