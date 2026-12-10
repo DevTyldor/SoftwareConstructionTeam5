@@ -25,3 +25,18 @@ def get_item(item_id: int, connection=Depends(get_connection)):
         raise HTTPException(status_code=404)
 
     return row_to_json(row)
+
+
+@router.get("/{item_id}/inventory")
+def get_inventory_of_item(item_id: int, connection=Depends(get_connection)):
+    if item_id <= 0:
+        raise HTTPException(status_code=404)
+
+    sql = "SELECT id FROM items WHERE id = %s"
+    item = connection.execute(sql, (item_id,)).fetchone()
+    if item is None:
+        raise HTTPException(status_code=404)
+
+    sql = "SELECT * FROM inventories WHERE item_id = %s ORDER BY row_no"
+    rows = connection.execute(sql, (item_id,)).fetchall()
+    return rows_to_json(rows)
