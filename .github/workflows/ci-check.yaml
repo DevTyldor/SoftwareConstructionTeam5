@@ -67,7 +67,7 @@ jobs: # Linter
           python-version: ${{ env.PYTHON_VERSION }}
           cache: "pip"
       - run: pip install -r requirements.txt
-      - run: pytest tests/unit -v
+      - run: python -m pytest tests/unit -v
 
   # integration tests start postgres + the API and run the tests against it
   integration-tests:
