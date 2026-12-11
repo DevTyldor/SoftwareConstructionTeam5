@@ -60,14 +60,77 @@ jobs: # Linter
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     needs: lint
+    outputs:
+      passed: ${{ steps.results.outputs.passed }}
+      failed: ${{ steps.results.outputs.failed }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: "pip"
-      - run: pip install -r requirements.txt
-      - run: python -m pytest tests/unit -v
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run unit tests
+        shell: bash
+        run: python -m pytest tests/unit -v -rA | tee pytest-unit-output.txt
+
+      - name: Filter and build unit test results
+        id: results
+        if: always()
+        run: |
+          touch pytest-unit-output.txt
+          PASSED=$(grep -E '^PASSED' pytest-unit-output.txt; true)
+          FAILED=$(grep -E '^(FAILED|ERROR)' pytest-unit-output.txt; true)
+          PASSED_COUNT=$(grep -cE '^PASSED' pytest-unit-output.txt; true)
+          FAILED_COUNT=$(grep -cE '^(FAILED|ERROR)' pytest-unit-output.txt; true)
+          echo "passed=$PASSED_COUNT" >> "$GITHUB_OUTPUT"
+          echo "failed=$FAILED_COUNT" >> "$GITHUB_OUTPUT"
+          TOTAL=$((PASSED_COUNT + FAILED_COUNT))
+          {
+            echo "### Unit tests failed ($FAILED_COUNT of $TOTAL)"
+            echo '```Start```'
+            if [ -n "$FAILED" ]; then printf '%s\n' "$FAILED"; else echo "No failed tests."; fi
+            echo '```END```'
+          } > unit-failed-tests.md
+          {
+            echo "### Unit tests passed ($PASSED_COUNT of $TOTAL)"
+            echo '```Start```'
+            if [ -n "$PASSED" ]; then printf '%s\n' "$PASSED"; else echo "No passed tests."; fi
+            echo '```END```'
+          } > unit-passed-tests.md
+          cat unit-failed-tests.md unit-passed-tests.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            unit-failed-tests.md
+            unit-passed-tests.md
+          if-no-files-found: ignore
+
+      - name: Comment unit PASSED results on PR
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          file-path: unit-passed-tests.md
+          comment-tag: unit-passed-tests
+
+      - name: Comment unit FAILED results on PR
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          file-path: unit-failed-tests.md
+          comment-tag: unit-failed-tests
 
   # integration tests start postgres + the API and run the tests against it
   integration-tests:
@@ -218,14 +281,15 @@ jobs: # Linter
     name: Discord notifier
     runs-on: ubuntu-24.04
     timeout-minutes: 2
-    needs: [lint, integration-tests]
+    needs: [lint, unit-tests, integration-tests]
     if: ${{ !cancelled() }}
     steps:
       - name: Download test reports
         continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: test-reports
+          pattern: "*test-reports"
+          merge-multiple: true
 
       - name: Build and send message
         env:
@@ -234,6 +298,9 @@ jobs: # Linter
           TESTS: ${{ needs.integration-tests.result }}
           PASSED: ${{ needs.integration-tests.outputs.passed }}
           FAILED: ${{ needs.integration-tests.outputs.failed }}
+          UNIT: ${{ needs.unit-tests.result }}
+          UNIT_PASSED: ${{ needs.unit-tests.outputs.passed }}
+          UNIT_FAILED: ${{ needs.unit-tests.outputs.failed }}
           EVENT: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
@@ -245,18 +312,24 @@ jobs: # Linter
           COMMIT_MSG: ${{ github.event.head_commit.message }}
           # build and send the multiform curl request to the discord webhook which will post it.
         run: |
+          describe() { # result passed failed
+            case "$1" in
+              success) echo "passed ($2 tests)" ;;
+              failure) if [ "${3:-0}" -gt 0 ]; then echo "$3 failed, $2 passed"; else echo "failed before tests finished"; fi ;;
+              *) echo "$1" ;;
+            esac
+          }
+          UNIT_LINE=$(describe "$UNIT" "${UNIT_PASSED:-0}" "${UNIT_FAILED:-0}")
+          INT_LINE=$(describe "$TESTS" "${PASSED:-0}" "${FAILED:-0}")
+
           if [ "$LINT" != "success" ]; then
             MSG="Lint failed"; COLOR=15158332
-          elif [ "$TESTS" = "success" ]; then
-            MSG="All checks passed (${PASSED:-0} tests)"; COLOR=3066993
-          elif [ "$TESTS" = "failure" ] && [ "${FAILED:-0}" -gt 0 ]; then
-            MSG="Tests failed: ${FAILED} failed, ${PASSED:-0} passed"; COLOR=15105570
-          elif [ "$UNIT" != "success" ]; then
-            MSG="Unit tests failed"; COLOR=15105570
-          elif [ "$TESTS" = "failure" ]; then
-            MSG="Integration job failed before tests finished (setup, Tailscale, DB copy or API start)"; COLOR=15158332
+          elif [ "$UNIT" = "success" ] && [ "$TESTS" = "success" ]; then
+            MSG="All checks passed"; COLOR=3066993
+          elif [ "$UNIT" = "failure" ] || [ "$TESTS" = "failure" ]; then
+            MSG="Tests failed"; COLOR=15105570
           else
-            MSG="Integration tests were $TESTS"; COLOR=9807270
+            MSG="Checks incomplete"; COLOR=9807270
           fi
 
           REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
@@ -279,8 +352,12 @@ jobs: # Linter
           **Workflow run:** [View run]($RUN_URL)"
           fi
 
+          DESC="$DESC
+          **Unit tests:** $UNIT_LINE
+          **Integration tests:** $INT_LINE"
+
           ARGS=(); ATT='[]'; i=0
-          for f in passed-tests.md failed-tests.md; do
+          for f in unit-passed-tests.md unit-failed-tests.md passed-tests.md failed-tests.md; do
             if [ -s "$f" ]; then
               ARGS+=(-F "files[$i]=@$f")
               ATT=$(jq -c --argjson i "$i" --arg f "$f" '. + [{id:$i, filename:$f}]' <<< "$ATT")
