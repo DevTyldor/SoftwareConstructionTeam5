@@ -199,7 +199,7 @@ jobs: # Linter
         with:
           file-path: failed-tests.md
           comment-tag: failed-tests
-  notify:
+    notify:
     name: Discord notifier
     runs-on: ubuntu-24.04
     timeout-minutes: 2
@@ -211,6 +211,7 @@ jobs: # Linter
         uses: actions/download-artifact@v4
         with:
           name: test-reports
+
       - name: Build and send message
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -219,7 +220,14 @@ jobs: # Linter
           PASSED: ${{ needs.integration-tests.outputs.passed }}
           FAILED: ${{ needs.integration-tests.outputs.failed }}
           EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           if [ "$LINT" != "success" ]; then
             MSG="Lint failed"; COLOR=15158332
@@ -230,38 +238,42 @@ jobs: # Linter
           elif [ "$TESTS" = "failure" ]; then
             MSG="Integration job failed before tests finished (setup, Tailscale, DB copy or API start)"; COLOR=15158332
           else
-            MSG="⏭Integration tests were $TESTS"; COLOR=9807270
+            MSG="Integration tests were $TESTS"; COLOR=9807270
           fi
 
-          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          DESC="**Event:** $EVENT
-          **Branch:** $GITHUB_REF_NAME
-          **By:** $GITHUB_ACTOR"
-          [ -n "$PR_TITLE" ] && DESC="$DESC
-          **PR:** $PR_TITLE"
+          REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          RUN_URL="$REPO_URL/actions/runs/$GITHUB_RUN_ID"
 
-          if [ -s failed-tests.md ] && [ "${FAILED:-0}" -gt 0 ]; then
-            PREVIEW=$(grep -E '^(FAILED|ERROR)' failed-tests.md | cut -c1-120 | head -n 15)
-            DESC="$DESC
-
-          **First failures:**
-          \`\`\`
-          $PREVIEW
-          \`\`\`
-          _Full list attached (${FAILED} failed)._"
-            DESC=$(printf '%s' "$DESC" | head -c 3900)
-
-            jq -n --arg t "$MSG" --arg d "$DESC" --arg u "$RUN_URL" --argjson c "$COLOR" \
-              '{embeds:[{title:$t, description:$d, url:$u, color:$c}],
-                attachments:[{id:0, filename:"failed-tests.md"}]}' > payload.json
-
-            curl -sS --fail-with-body \
-              -F "payload_json=<payload.json" \
-              -F "files[0]=@failed-tests.md" \
-              "$DISCORD_WEBHOOK_URL"
+          if [ "$EVENT" = "pull_request" ]; then
+            LINK="$PR_URL"
+            DESC="**Pull request:** [#${PR_NUMBER} ${PR_TITLE:0:200}]($PR_URL)
+          **Author:** $PR_AUTHOR
+          **Branches:** \`$HEAD_REF\` → \`$BASE_REF\`
+          **Commit:** [\`${HEAD_SHA:0:7}\`]($REPO_URL/commit/$HEAD_SHA)
+          **Workflow run:** [View run]($RUN_URL)"
           else
-            jq -n --arg t "$MSG" --arg d "$DESC" --arg u "$RUN_URL" --argjson c "$COLOR" \
-              '{embeds:[{title:$t, description:$d, url:$u, color:$c}]}' \
-            | curl -sS --fail-with-body -H "Content-Type: application/json" \
-                -d @- "$DISCORD_WEBHOOK_URL"
+            LINK="$RUN_URL"
+            FIRST_LINE=$(printf '%s' "$COMMIT_MSG" | head -n 1 | cut -c1-200)
+            DESC="**Event:** $EVENT
+          **Branch:** \`$GITHUB_REF_NAME\`
+          **By:** $GITHUB_ACTOR
+          **Commit:** [\`${GITHUB_SHA:0:7}\`]($REPO_URL/commit/$GITHUB_SHA)${FIRST_LINE:+ $FIRST_LINE}
+          **Workflow run:** [View run]($RUN_URL)"
           fi
+
+          ARGS=(); ATT='[]'; i=0
+          for f in passed-tests.md failed-tests.md; do
+            if [ -s "$f" ]; then
+              ARGS+=(-F "files[$i]=@$f")
+              ATT=$(jq -c --argjson i "$i" --arg f "$f" '. + [{id:$i, filename:$f}]' <<< "$ATT")
+              i=$((i+1))
+            fi
+          done
+
+          jq -n --arg t "$MSG" --arg d "$DESC" --arg u "$LINK" --argjson c "$COLOR" --argjson a "$ATT" \
+            '{embeds:[{title:$t, description:$d, url:$u, color:$c}], attachments:$a}' > payload.json
+
+          curl -sS --fail-with-body \
+            -F "payload_json=<payload.json" \
+            "${ARGS[@]}" \
+            "$DISCORD_WEBHOOK_URL"
