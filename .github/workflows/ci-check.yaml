@@ -6,9 +6,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [ dev, main ]
+    branches: [dev, main]
   push:
-    branches: [ dev ]
+    branches: [dev]
   workflow_dispatch:
     # inputs:
     #   suite:
@@ -46,20 +46,23 @@ jobs: # Linter
         uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-        
+
       - name: Install ruff
         run: pip install ruff
-      
+
       # E9 = syntax errors, F63 = invalid comparisons, F7 = misplaced statements, F82 = undefined names
       - name: Run ruff
         run: ruff check app tests --select E9,F63,F7,F82 --output-format=github
-  
-  # integreation tests start postgres + the API and run the tests against it
+
+  # integration tests start postgres + the API and run the tests against it
   integration-tests:
     name: Integration tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: lint
+    outputs: # make it output passed and failed tests
+      passed: ${{ steps.results.outputs.passed }}
+      failed: ${{ steps.results.outputs.failed }}
     services:
       postgres:
         image: postgres:19
@@ -75,7 +78,7 @@ jobs: # Linter
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env: 
+    env:
       API_BASE_URL: "http://localhost:3000/api/v1"
       TEST_PATH: tests/integration
       # used by the API to connect to the db
@@ -102,7 +105,7 @@ jobs: # Linter
       # Copy the db from the server into the local CI db.
       # Stops after 15 secs if the server cant be reached
       - name: Copy database from server
-        env: 
+        env:
           SERVER_DATABASE_URL: ${{ secrets.SERVER_DATABASE_URL }}
           PGCONNECT_TIMEOUT: 15
         run: |
@@ -110,7 +113,7 @@ jobs: # Linter
           -e SERVER_DATABASE_URL -e DATABASE_URL -e PGCONNECT_TIMEOUT \
           postgres:19 bash -c \
           'set -o pipefail; pg_dump "$SERVER_DATABASE_URL" --no-owner --no-privileges | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --quiet'
-      
+
       # Start the new API in the background and wait up to 15sec until it answers.
       # Any HTTP response means the server is running
       - name: Start API server
@@ -138,6 +141,7 @@ jobs: # Linter
       # Passed: passed-tests.md
       # Failed: failed-tests.md
       - name: Filter and build test results
+        id: results
         if: always()
         run: |
           touch pytest-output.txt
@@ -145,6 +149,8 @@ jobs: # Linter
           FAILED=$(grep -E '^(FAILED|ERROR)' pytest-output.txt; true)
           PASSED_COUNT=$(grep -cE '^PASSED' pytest-output.txt; true)
           FAILED_COUNT=$(grep -cE '^(FAILED|ERROR)' pytest-output.txt; true)
+          echo "passed=$PASSED_COUNT" >> "$GITHUB_OUTPUT"
+          echo "failed=$FAILED_COUNT" >> "$GITHUB_OUTPUT"
           TOTAL=$((PASSED_COUNT + FAILED_COUNT))
           {
             echo "### Failed tests ($FAILED_COUNT of $TOTAL)"
@@ -167,6 +173,16 @@ jobs: # Linter
             fi
             echo '```END```'
           } > passed-tests.md
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            failed-tests.md
+            passed-tests.md
+          if-no-files-found: ignore
       # Add the test results as comments
       - name: Comment PASSED results on PR
         if: always() && github.event.pull_request.head.repo.full_name == github.repository
@@ -175,7 +191,7 @@ jobs: # Linter
         with:
           file-path: passed-tests.md
           comment-tag: passed-tests
-      
+
       - name: Comment FAILED results on PR
         if: always() && github.event.pull_request.head.repo.full_name == github.repository
         continue-on-error: true
@@ -183,3 +199,69 @@ jobs: # Linter
         with:
           file-path: failed-tests.md
           comment-tag: failed-tests
+  notify:
+    name: Discord notifier
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    needs: [lint, integration-tests]
+    if: ${{ !cancelled() }}
+    steps:
+      - name: Download test reports
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: test-reports
+      - name: Build and send message
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          LINT: ${{ needs.lint.result }}
+          TESTS: ${{ needs.integration-tests.result }}
+          PASSED: ${{ needs.integration-tests.outputs.passed }}
+          FAILED: ${{ needs.integration-tests.outputs.failed }}
+          EVENT: ${{ github.event_name }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [ "$LINT" != "success" ]; then
+            MSG="Lint failed"; COLOR=15158332
+          elif [ "$TESTS" = "success" ]; then
+            MSG="All checks passed (${PASSED:-0} tests)"; COLOR=3066993
+          elif [ "$TESTS" = "failure" ] && [ "${FAILED:-0}" -gt 0 ]; then
+            MSG="Tests failed: ${FAILED} failed, ${PASSED:-0} passed"; COLOR=15105570
+          elif [ "$TESTS" = "failure" ]; then
+            MSG="Integration job failed before tests finished (setup, Tailscale, DB copy or API start)"; COLOR=15158332
+          else
+            MSG="⏭Integration tests were $TESTS"; COLOR=9807270
+          fi
+
+          RUN_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          DESC="**Event:** $EVENT
+          **Branch:** $GITHUB_REF_NAME
+          **By:** $GITHUB_ACTOR"
+          [ -n "$PR_TITLE" ] && DESC="$DESC
+          **PR:** $PR_TITLE"
+
+          if [ -s failed-tests.md ] && [ "${FAILED:-0}" -gt 0 ]; then
+            PREVIEW=$(grep -E '^(FAILED|ERROR)' failed-tests.md | cut -c1-120 | head -n 15)
+            DESC="$DESC
+
+          **First failures:**
+          \`\`\`
+          $PREVIEW
+          \`\`\`
+          _Full list attached (${FAILED} failed)._"
+            DESC=$(printf '%s' "$DESC" | head -c 3900)
+
+            jq -n --arg t "$MSG" --arg d "$DESC" --arg u "$RUN_URL" --argjson c "$COLOR" \
+              '{embeds:[{title:$t, description:$d, url:$u, color:$c}],
+                attachments:[{id:0, filename:"failed-tests.md"}]}' > payload.json
+
+            curl -sS --fail-with-body \
+              -F "payload_json=<payload.json" \
+              -F "files[0]=@failed-tests.md" \
+              "$DISCORD_WEBHOOK_URL"
+          else
+            jq -n --arg t "$MSG" --arg d "$DESC" --arg u "$RUN_URL" --argjson c "$COLOR" \
+              '{embeds:[{title:$t, description:$d, url:$u, color:$c}]}' \
+            | curl -sS --fail-with-body -H "Content-Type: application/json" \
+                -d @- "$DISCORD_WEBHOOK_URL"
+          fi
