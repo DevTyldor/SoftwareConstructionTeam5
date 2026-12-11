@@ -228,6 +228,7 @@ jobs: # Linter
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           COMMIT_MSG: ${{ github.event.head_commit.message }}
+          # build and send the multiform curl request to the discord webhook which will post it.
         run: |
           if [ "$LINT" != "success" ]; then
             MSG="Lint failed"; COLOR=15158332
