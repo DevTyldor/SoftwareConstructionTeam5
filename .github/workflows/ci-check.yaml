@@ -54,6 +54,21 @@ jobs: # Linter
       - name: Run ruff
         run: ruff check app tests --select E9,F63,F7,F82 --output-format=github
 
+  # Unit tests can run in parallel with integration tests as they do not require headscale or a database.
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: lint
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+      - run: pip install -r requirements.txt
+      - run: pytest tests/unit -v
+
   # integration tests start postgres + the API and run the tests against it
   integration-tests:
     name: Integration tests
@@ -236,6 +251,8 @@ jobs: # Linter
             MSG="All checks passed (${PASSED:-0} tests)"; COLOR=3066993
           elif [ "$TESTS" = "failure" ] && [ "${FAILED:-0}" -gt 0 ]; then
             MSG="Tests failed: ${FAILED} failed, ${PASSED:-0} passed"; COLOR=15105570
+          elif [ "$UNIT" != "success" ]; then
+            MSG="Unit tests failed"; COLOR=15105570
           elif [ "$TESTS" = "failure" ]; then
             MSG="Integration job failed before tests finished (setup, Tailscale, DB copy or API start)"; COLOR=15158332
           else
