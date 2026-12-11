@@ -225,3 +225,22 @@ def commit_transfer(transfer_id: int, connection=Depends(get_connection)):
     connection.execute(sql, ("Processed", now, transfer["row_no"]))
 
     return Response(status_code=200)
+
+
+@router.delete("/{transfer_id}")
+def delete_transfer(transfer_id: int, connection=Depends(get_connection)):
+    if transfer_id <= 0:
+        raise HTTPException(status_code=404)
+
+    sql = "SELECT row_no FROM transfers WHERE id = %s ORDER BY row_no LIMIT 1"
+    row = connection.execute(sql, (transfer_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404)
+
+    sql = "DELETE FROM transfer_items WHERE transfer_id = %s"
+    connection.execute(sql, (transfer_id,))
+
+    sql = "DELETE FROM transfers WHERE row_no = %s"
+    connection.execute(sql, (row["row_no"],))
+
+    return Response(status_code=200)
