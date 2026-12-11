@@ -157,6 +157,39 @@ def update_transfer(transfer_id: int, transfer: TransferIn, connection=Depends(g
     return Response(status_code=200)
 
 
+def get_needed_amounts(connection, transfer_id):
+    needed = {}
+    for item in get_items_of_transfer(connection, transfer_id):
+        item_id = item["item_id"]
+        if item_id not in needed:
+            needed[item_id] = 0
+        needed[item_id] = needed[item_id] + item["amount"]
+
+    return needed
+
+
+def add_stock(connection, item_id, location_id, amount, now):
+    sql = "SELECT item_id FROM inventories WHERE item_id = %s AND location_id = %s"
+    inventory = connection.execute(sql, (item_id, location_id)).fetchone()
+
+    if inventory is None:
+        sql = """
+            INSERT INTO inventories (
+                item_id, location_id, quantity_on_hand, quantity_expected,
+                quantity_ordered, quantity_allocated, created_at, updated_at
+            )
+            VALUES (%s, %s, %s, 0, 0, 0, %s, %s)
+        """
+        connection.execute(sql, (item_id, location_id, amount, now, now))
+    else:
+        sql = """
+            UPDATE inventories
+            SET quantity_on_hand = quantity_on_hand + %s, updated_at = %s
+            WHERE item_id = %s AND location_id = %s
+        """
+        connection.execute(sql, (amount, now, item_id, location_id))
+
+
 @router.put("/{transfer_id}/commit")
 def commit_transfer(transfer_id: int, connection=Depends(get_connection)):
     if transfer_id <= 0:
@@ -173,13 +206,7 @@ def commit_transfer(transfer_id: int, connection=Depends(get_connection)):
     from_location_id = transfer["from_location_id"]
     to_location_id = transfer["to_location_id"]
 
-    # als een item 2x in de transfer staat eerst optellen, anders kan de voorraad negatief worden
-    needed = {}
-    for item in get_items_of_transfer(connection, transfer_id):
-        item_id = item["item_id"]
-        if item_id not in needed:
-            needed[item_id] = 0
-        needed[item_id] = needed[item_id] + item["amount"]
+    needed = get_needed_amounts(connection, transfer_id)
 
     sql = "SELECT quantity_on_hand FROM inventories WHERE item_id = %s AND location_id = %s"
     for item_id in needed:
@@ -201,25 +228,7 @@ def commit_transfer(transfer_id: int, connection=Depends(get_connection)):
         """
         connection.execute(sql, (amount, now, item_id, from_location_id))
 
-        sql = "SELECT item_id FROM inventories WHERE item_id = %s AND location_id = %s"
-        destination = connection.execute(sql, (item_id, to_location_id)).fetchone()
-
-        if destination is None:
-            sql = """
-                INSERT INTO inventories (
-                    item_id, location_id, quantity_on_hand, quantity_expected,
-                    quantity_ordered, quantity_allocated, created_at, updated_at
-                )
-                VALUES (%s, %s, %s, 0, 0, 0, %s, %s)
-            """
-            connection.execute(sql, (item_id, to_location_id, amount, now, now))
-        else:
-            sql = """
-                UPDATE inventories
-                SET quantity_on_hand = quantity_on_hand + %s, updated_at = %s
-                WHERE item_id = %s AND location_id = %s
-            """
-            connection.execute(sql, (amount, now, item_id, to_location_id))
+        add_stock(connection, item_id, to_location_id, amount, now)
 
     sql = "UPDATE transfers SET transfer_status = %s, updated_at = %s WHERE row_no = %s"
     connection.execute(sql, ("Processed", now, transfer["row_no"]))
