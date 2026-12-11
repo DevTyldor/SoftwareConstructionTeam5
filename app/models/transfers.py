@@ -5,6 +5,8 @@ from datetime import datetime
 from pydantic import ConfigDict, field_validator
 from sqlmodel import Field, SQLModel
 
+from app.models.transfer_items import TransferItemIn
+
 
 class TransferBase(SQLModel):
     id: int = Field(gt=0)
@@ -27,8 +29,11 @@ class Transfer(TransferBase, table=True):
 class TransferIn(TransferBase):
     model_config = ConfigDict(extra="forbid", strict=True)
 
+    # bij POST zet de api zelf Scheduled, dus niet verplicht
+    transfer_status: str | None = Field(default=None, max_length=255)
     created_at: str | None = None
     updated_at: str | None = None
+    items: list[TransferItemIn] | None = None
 
     @field_validator("*")
     def check_not_empty(cls, value):
@@ -46,7 +51,7 @@ class TransferIn(TransferBase):
     # status: moet exact Scheduled of Processed zijn
     @field_validator("transfer_status")
     def check_status(cls, value):
-        if value not in ["Scheduled", "Processed"]:
+        if value is not None and value not in ["Scheduled", "Processed"]:
             raise ValueError("moet Scheduled of Processed zijn")
         return value
 

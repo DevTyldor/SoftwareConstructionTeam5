@@ -1,10 +1,20 @@
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.auth import check_access
 from app.database import get_connection
+from app.models.transfers import TransferIn
 from app.rows import row_to_json, rows_to_json
 
 router = APIRouter(prefix="/api/v1/transfers", dependencies=[Depends(check_access)])
+
+
+def get_timestamp():
+    # https://stackoverflow.com/a/63731605
+    # https://stackoverflow.com/a/10944136
+    # https://www.geeksforgeeks.org/python/how-to-remove-timezone-information-from-datetime-object-in-python/
+    return datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z"
 
 
 def get_items_of_transfer(connection, transfer_id):
@@ -65,3 +75,40 @@ def get_items_in_transfer(transfer_id: int, connection=Depends(get_connection)):
         raise HTTPException(status_code=404)
 
     return get_items_of_transfer(connection, transfer_id)
+
+
+@router.post("")
+def add_transfer(transfer: TransferIn, connection=Depends(get_connection)):
+    sql = "SELECT id FROM transfers WHERE id = %s LIMIT 1"
+    existing = connection.execute(sql, (transfer.id,)).fetchone()
+    if existing is not None:
+        raise HTTPException(status_code=409)
+
+    now = get_timestamp()
+
+    # een nieuwe transfer is altijd Scheduled
+    sql = """
+        INSERT INTO transfers (
+            id, reference, from_location_id, to_location_id,
+            transfer_status, created_at, updated_at
+        )
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+    """
+    values = (
+        transfer.id,
+        transfer.reference,
+        transfer.from_location_id,
+        transfer.to_location_id,
+        "Scheduled",
+        now,
+        now,
+    )
+    connection.execute(sql, values)
+
+    if transfer.items is not None:
+        for item in transfer.items:
+            sql = "INSERT INTO transfer_items (transfer_id, item_id, amount) VALUES (%s, %s, %s)"
+            values = (transfer.id, item.item_id, item.amount)
+            connection.execute(sql, values)
+
+    return Response(status_code=201)
