@@ -23,6 +23,13 @@ def get_items_of_transfer(connection, transfer_id):
     return rows_to_json(rows)
 
 
+def add_items_to_transfer(connection, transfer_id, items):
+    for item in items:
+        sql = "INSERT INTO transfer_items (transfer_id, item_id, amount) VALUES (%s, %s, %s)"
+        values = (transfer_id, item.item_id, item.amount)
+        connection.execute(sql, values)
+
+
 @router.get("")
 def get_transfers(connection=Depends(get_connection)):
     sql = "SELECT * FROM transfers ORDER BY row_no"
@@ -106,9 +113,45 @@ def add_transfer(transfer: TransferIn, connection=Depends(get_connection)):
     connection.execute(sql, values)
 
     if transfer.items is not None:
-        for item in transfer.items:
-            sql = "INSERT INTO transfer_items (transfer_id, item_id, amount) VALUES (%s, %s, %s)"
-            values = (transfer.id, item.item_id, item.amount)
-            connection.execute(sql, values)
+        add_items_to_transfer(connection, transfer.id, transfer.items)
 
     return Response(status_code=201)
+
+
+@router.put("/{transfer_id}")
+def update_transfer(transfer_id: int, transfer: TransferIn, connection=Depends(get_connection)):
+    if transfer_id <= 0:
+        raise HTTPException(status_code=404)
+
+    if transfer.id != transfer_id:
+        raise HTTPException(status_code=400)
+
+    sql = "SELECT row_no FROM transfers WHERE id = %s ORDER BY row_no LIMIT 1"
+    row = connection.execute(sql, (transfer_id,)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404)
+
+    sql = """
+        UPDATE transfers
+        SET reference = %s, from_location_id = %s, to_location_id = %s,
+            transfer_status = %s, created_at = %s, updated_at = %s
+        WHERE row_no = %s
+    """
+    now = get_timestamp()
+    values = (
+        transfer.reference,
+        transfer.from_location_id,
+        transfer.to_location_id,
+        transfer.transfer_status,
+        transfer.created_at,
+        now,
+        row["row_no"],
+    )
+    connection.execute(sql, values)
+
+    if transfer.items is not None:
+        sql = "DELETE FROM transfer_items WHERE transfer_id = %s"
+        connection.execute(sql, (transfer_id,))
+        add_items_to_transfer(connection, transfer_id, transfer.items)
+
+    return Response(status_code=200)
