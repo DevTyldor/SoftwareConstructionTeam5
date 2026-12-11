@@ -12,6 +12,7 @@ from app.endpoints import item_types
 from app.endpoints import items
 from app.endpoints import locations
 from app.endpoints import orders
+from app.endpoints import reports
 from app.endpoints import shipments
 from app.endpoints import suppliers
 from app.endpoints import transfers
@@ -31,6 +32,7 @@ app.include_router(suppliers.router)
 app.include_router(orders.router)
 app.include_router(clients.router)
 app.include_router(shipments.router)
+app.include_router(reports.router)
 
 
 # FastAPI geeft standaard 422 maar onze API geeft 400
