@@ -6,9 +6,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [ dev, main ]
+    branches: [dev, main]
   push:
-    branches: [ dev ]
+    branches: [dev]
   workflow_dispatch:
     # inputs:
     #   suite:
@@ -46,20 +46,101 @@ jobs: # Linter
         uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-        
+
       - name: Install ruff
         run: pip install ruff
-      
+
       # E9 = syntax errors, F63 = invalid comparisons, F7 = misplaced statements, F82 = undefined names
       - name: Run ruff
         run: ruff check app tests --select E9,F63,F7,F82 --output-format=github
-  
-  # integreation tests start postgres + the API and run the tests against it
+
+  # Unit tests can run in parallel with integration tests as they do not require headscale or a database.
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: lint
+    outputs:
+      passed: ${{ steps.results.outputs.passed }}
+      failed: ${{ steps.results.outputs.failed }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run unit tests
+        shell: bash
+        run: python -m pytest tests/unit -v -rA | tee pytest-unit-output.txt
+
+      - name: Filter and build unit test results
+        id: results
+        if: always()
+        run: |
+          touch pytest-unit-output.txt
+          PASSED=$(grep -E '^PASSED' pytest-unit-output.txt; true)
+          FAILED=$(grep -E '^(FAILED|ERROR)' pytest-unit-output.txt; true)
+          PASSED_COUNT=$(grep -cE '^PASSED' pytest-unit-output.txt; true)
+          FAILED_COUNT=$(grep -cE '^(FAILED|ERROR)' pytest-unit-output.txt; true)
+          echo "passed=$PASSED_COUNT" >> "$GITHUB_OUTPUT"
+          echo "failed=$FAILED_COUNT" >> "$GITHUB_OUTPUT"
+          TOTAL=$((PASSED_COUNT + FAILED_COUNT))
+          {
+            echo "### Unit tests failed ($FAILED_COUNT of $TOTAL)"
+            echo '```Start```'
+            if [ -n "$FAILED" ]; then printf '%s\n' "$FAILED"; else echo "No failed tests."; fi
+            echo '```END```'
+          } > unit-failed-tests.md
+          {
+            echo "### Unit tests passed ($PASSED_COUNT of $TOTAL)"
+            echo '```Start```'
+            if [ -n "$PASSED" ]; then printf '%s\n' "$PASSED"; else echo "No passed tests."; fi
+            echo '```END```'
+          } > unit-passed-tests.md
+          cat unit-failed-tests.md unit-passed-tests.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            unit-failed-tests.md
+            unit-passed-tests.md
+          if-no-files-found: ignore
+
+      - name: Comment unit PASSED results on PR
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          file-path: unit-passed-tests.md
+          comment-tag: unit-passed-tests
+
+      - name: Comment unit FAILED results on PR
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        uses: thollander/actions-comment-pull-request@v3
+        with:
+          file-path: unit-failed-tests.md
+          comment-tag: unit-failed-tests
+
+  # integration tests start postgres + the API and run the tests against it
   integration-tests:
     name: Integration tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: lint
+    outputs: # make it output passed and failed tests
+      passed: ${{ steps.results.outputs.passed }}
+      failed: ${{ steps.results.outputs.failed }}
     services:
       postgres:
         image: postgres:19
@@ -75,7 +156,7 @@ jobs: # Linter
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env: 
+    env:
       API_BASE_URL: "http://localhost:3000/api/v1"
       TEST_PATH: tests/integration
       # used by the API to connect to the db
@@ -102,7 +183,7 @@ jobs: # Linter
       # Copy the db from the server into the local CI db.
       # Stops after 15 secs if the server cant be reached
       - name: Copy database from server
-        env: 
+        env:
           SERVER_DATABASE_URL: ${{ secrets.SERVER_DATABASE_URL }}
           PGCONNECT_TIMEOUT: 15
         run: |
@@ -110,7 +191,7 @@ jobs: # Linter
           -e SERVER_DATABASE_URL -e DATABASE_URL -e PGCONNECT_TIMEOUT \
           postgres:19 bash -c \
           'set -o pipefail; pg_dump "$SERVER_DATABASE_URL" --no-owner --no-privileges | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --quiet'
-      
+
       # Start the new API in the background and wait up to 15sec until it answers.
       # Any HTTP response means the server is running
       - name: Start API server
@@ -138,6 +219,7 @@ jobs: # Linter
       # Passed: passed-tests.md
       # Failed: failed-tests.md
       - name: Filter and build test results
+        id: results
         if: always()
         run: |
           touch pytest-output.txt
@@ -145,6 +227,8 @@ jobs: # Linter
           FAILED=$(grep -E '^(FAILED|ERROR)' pytest-output.txt; true)
           PASSED_COUNT=$(grep -cE '^PASSED' pytest-output.txt; true)
           FAILED_COUNT=$(grep -cE '^(FAILED|ERROR)' pytest-output.txt; true)
+          echo "passed=$PASSED_COUNT" >> "$GITHUB_OUTPUT"
+          echo "failed=$FAILED_COUNT" >> "$GITHUB_OUTPUT"
           TOTAL=$((PASSED_COUNT + FAILED_COUNT))
           {
             echo "### Failed tests ($FAILED_COUNT of $TOTAL)"
@@ -167,6 +251,16 @@ jobs: # Linter
             fi
             echo '```END```'
           } > passed-tests.md
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: |
+            failed-tests.md
+            passed-tests.md
+          if-no-files-found: ignore
       # Add the test results as comments
       - name: Comment PASSED results on PR
         if: always() && github.event.pull_request.head.repo.full_name == github.repository
@@ -175,7 +269,7 @@ jobs: # Linter
         with:
           file-path: passed-tests.md
           comment-tag: passed-tests
-      
+
       - name: Comment FAILED results on PR
         if: always() && github.event.pull_request.head.repo.full_name == github.repository
         continue-on-error: true
@@ -183,3 +277,98 @@ jobs: # Linter
         with:
           file-path: failed-tests.md
           comment-tag: failed-tests
+  notify:
+    name: Discord notifier
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    needs: [lint, unit-tests, integration-tests]
+    if: ${{ !cancelled() }}
+    steps:
+      - name: Download test reports
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "*test-reports"
+          merge-multiple: true
+
+      - name: Build and send message
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          LINT: ${{ needs.lint.result }}
+          TESTS: ${{ needs.integration-tests.result }}
+          PASSED: ${{ needs.integration-tests.outputs.passed }}
+          FAILED: ${{ needs.integration-tests.outputs.failed }}
+          UNIT: ${{ needs.unit-tests.result }}
+          UNIT_PASSED: ${{ needs.unit-tests.outputs.passed }}
+          UNIT_FAILED: ${{ needs.unit-tests.outputs.failed }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+          # build and send the multiform curl request to the discord webhook which will post it.
+        run: |
+          describe() { # result passed failed
+            case "$1" in
+              success) echo "passed ($2 tests)" ;;
+              failure) if [ "${3:-0}" -gt 0 ]; then echo "$3 failed, $2 passed"; else echo "failed before tests finished"; fi ;;
+              *) echo "$1" ;;
+            esac
+          }
+          UNIT_LINE=$(describe "$UNIT" "${UNIT_PASSED:-0}" "${UNIT_FAILED:-0}")
+          INT_LINE=$(describe "$TESTS" "${PASSED:-0}" "${FAILED:-0}")
+
+          if [ "$LINT" != "success" ]; then
+            MSG="Lint failed"; COLOR=15158332
+          elif [ "$UNIT" = "success" ] && [ "$TESTS" = "success" ]; then
+            MSG="All checks passed"; COLOR=3066993
+          elif [ "$UNIT" = "failure" ] || [ "$TESTS" = "failure" ]; then
+            MSG="Tests failed"; COLOR=15105570
+          else
+            MSG="Checks incomplete"; COLOR=9807270
+          fi
+
+          REPO_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          RUN_URL="$REPO_URL/actions/runs/$GITHUB_RUN_ID"
+
+          if [ "$EVENT" = "pull_request" ]; then
+            LINK="$PR_URL"
+            DESC="**Pull request:** [#${PR_NUMBER} ${PR_TITLE:0:200}]($PR_URL)
+          **Author:** $PR_AUTHOR
+          **Branches:** \`$HEAD_REF\` → \`$BASE_REF\`
+          **Commit:** [\`${HEAD_SHA:0:7}\`]($REPO_URL/commit/$HEAD_SHA)
+          **Workflow run:** [View run]($RUN_URL)"
+          else
+            LINK="$RUN_URL"
+            FIRST_LINE=$(printf '%s' "$COMMIT_MSG" | head -n 1 | cut -c1-200)
+            DESC="**Event:** $EVENT
+          **Branch:** \`$GITHUB_REF_NAME\`
+          **By:** $GITHUB_ACTOR
+          **Commit:** [\`${GITHUB_SHA:0:7}\`]($REPO_URL/commit/$GITHUB_SHA)${FIRST_LINE:+ $FIRST_LINE}
+          **Workflow run:** [View run]($RUN_URL)"
+          fi
+
+          DESC="$DESC
+          **Unit tests:** $UNIT_LINE
+          **Integration tests:** $INT_LINE"
+
+          ARGS=(); ATT='[]'; i=0
+          for f in unit-passed-tests.md unit-failed-tests.md passed-tests.md failed-tests.md; do
+            if [ -s "$f" ]; then
+              ARGS+=(-F "files[$i]=@$f")
+              ATT=$(jq -c --argjson i "$i" --arg f "$f" '. + [{id:$i, filename:$f}]' <<< "$ATT")
+              i=$((i+1))
+            fi
+          done
+
+          jq -n --arg t "$MSG" --arg d "$DESC" --arg u "$LINK" --argjson c "$COLOR" --argjson a "$ATT" \
+            '{embeds:[{title:$t, description:$d, url:$u, color:$c}], attachments:$a}' > payload.json
+
+          curl -sS --fail-with-body \
+            -F "payload_json=<payload.json" \
+            "${ARGS[@]}" \
+            "$DISCORD_WEBHOOK_URL"
