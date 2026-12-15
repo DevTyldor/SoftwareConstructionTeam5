@@ -25,6 +25,30 @@ def get_inventories(connection=Depends(get_connection)):
     return rows_to_json(rows)
 
 
+def update_inventory(connection, inventory):
+    sql = """
+        UPDATE inventories
+        SET quantity_on_hand = %s,
+            quantity_expected = COALESCE(%s, quantity_expected),
+            quantity_ordered = COALESCE(%s, quantity_ordered),
+            quantity_allocated = COALESCE(%s, quantity_allocated),
+            created_at = %s, updated_at = %s
+        WHERE item_id = %s AND location_id = %s
+    """
+    now = get_timestamp()
+    values = (
+        inventory.quantity_on_hand,
+        inventory.quantity_expected,
+        inventory.quantity_ordered,
+        inventory.quantity_allocated,
+        now,
+        now,
+        inventory.item_id,
+        inventory.location_id,
+    )
+    connection.execute(sql, values)
+
+
 @router.post("")
 def add_inventory(inventory: InventoryIn, connection=Depends(get_connection)):
     sql = "SELECT id FROM items WHERE id = %s"
@@ -36,6 +60,12 @@ def add_inventory(inventory: InventoryIn, connection=Depends(get_connection)):
     location = connection.execute(sql, (inventory.location_id,)).fetchone()
     if location is None:
         raise HTTPException(status_code=404)
+
+    sql = "SELECT item_id FROM inventories WHERE item_id = %s AND location_id = %s"
+    existing = connection.execute(sql, (inventory.item_id, inventory.location_id)).fetchone()
+    if existing is not None:
+        update_inventory(connection, inventory)
+        return Response(status_code=201)
 
     quantity_expected = inventory.quantity_expected
     if quantity_expected is None:
