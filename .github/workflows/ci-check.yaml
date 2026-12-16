@@ -240,7 +240,7 @@ jobs: # Linter
         run: |
           docker run -d --name cargohub-api --network host \
             -e DATABASE_URL \
-            cargohub=api:ci
+            cargohub-api:ci
           for attempt in {1..15}; do
              STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$API_BASE_URL/clients/1" || true)
              if [ "$STATUS" != "000" ]; then
