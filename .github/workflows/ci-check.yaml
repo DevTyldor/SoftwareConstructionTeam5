@@ -34,6 +34,23 @@ env:
   PYTHON_VERSION: "3.11"
 
 jobs: # Linter
+  #PRs into main can only come from dev now
+  source-branch:
+    name: Source branch
+    if: github.base_ref == 'main'
+    runs-on: ubuntu-24.02
+    timeout-minutes: 1
+    steps:
+      - name: Check that the PR comes from dev
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+        run: |
+          if [ "$HEAD_REF" != "dev" ]; then
+            echo "PRs to main must come from dev, not from '$HEAD_REF'"
+            exit 1
+          fi
+
+  
   lint:
     name: Lint
     runs-on: ubuntu-24.04
