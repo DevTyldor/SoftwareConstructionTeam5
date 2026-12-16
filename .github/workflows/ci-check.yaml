@@ -1,6 +1,6 @@
 # CI pipeline for CargoHub API.
 # Runs on pull requests to dev/main, on pushes to dev, and can be started manually.
-# Stages: linter -> integration tests against the running API -> Docker build + diagrams
+# Stages: linter -> unit tests + docker build -> integration tests against the docker image -> push image
 
 name: CI
 
@@ -134,6 +134,35 @@ jobs: # Linter
         with:
           file-path: unit-failed-tests.md
           comment-tag: unit-failed-tests
+
+  # build the image 1x and save it as a .tar file
+  build:
+    name: Build Docker image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: lint
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Set up Docker
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          tags: cargohub-api:ci
+          outputs: type=docker,dest=${{ runner.temp }}/cargohub-image.tar
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Upload image
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-image
+          path: ${{ runner.temp }}/cargohub-image.tar
+          retention-days: 1
 
   # integration tests start postgres + the API and run the tests against it
   integration-tests:
