@@ -91,9 +91,10 @@ def add_shipment(shipment: ShipmentIn, connection=Depends(get_connection)):
         with connection.transaction():
             connection.execute(sql, values)
 
-            sql = "INSERT INTO shipment_items (shipment_id, item_id, amount) VALUES (%s, %s, %s)"
-            for item in shipment.items:
-                connection.execute(sql, (shipment.id, item.item_id, item.amount))
+            if shipment.items is not None:
+                sql = "INSERT INTO shipment_items (shipment_id, item_id, amount) VALUES (%s, %s, %s)"
+                for item in shipment.items:
+                    connection.execute(sql, (shipment.id, item.item_id, item.amount))
     except UniqueViolation:
         raise HTTPException(status_code=409)
 
