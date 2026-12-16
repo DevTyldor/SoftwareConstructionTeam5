@@ -54,7 +54,7 @@ jobs: # Linter
       - name: Run ruff
         run: ruff check app tests --select E9,F63,F7,F82 --output-format=github
 
-  # Unit tests can run in parallel with integration tests as they do not require headscale or a database.
+  # Unit tests can run in parallel with the Docker build as they do not require headscale or a database.
   unit-tests:
     name: Unit tests
     runs-on: ubuntu-24.04
@@ -164,12 +164,12 @@ jobs: # Linter
           path: ${{ runner.temp }}/cargohub-image.tar
           retention-days: 1
 
-  # integration tests start postgres + the API and run the tests against it
+  # integration tests start postgres + the API (from the Docker image) and run the tests against it
   integration-tests:
     name: Integration tests
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    needs: lint
+    needs: build
     outputs: # make it output passed and failed tests
       passed: ${{ steps.results.outputs.passed }}
       failed: ${{ steps.results.outputs.failed }}
@@ -224,28 +224,42 @@ jobs: # Linter
           postgres:19 bash -c \
           'set -o pipefail; pg_dump "$SERVER_DATABASE_URL" --no-owner --no-privileges | psql "$DATABASE_URL" -v ON_ERROR_STOP=1 --quiet'
 
-      # Start the new API in the background and wait up to 15sec until it answers.
+      # Get the image that the build job made
+      - name: Download image
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+          path: ${{ runner.temp }}
+
+      - name: Load image
+        run: docker load -i "$RUNNER_TEMP/cargohub-image.tar"
+
+      # Start the API from the Docker image and wait upto 15 sec until it answers
       # Any HTTP response means the server is running
-      - name: Start API server
+      - name: Start API container
         run: |
-          nohup python -m app > server.log 2>&1 &
+          docker run -d --name cargohub-api --network host \
+            -e DATABASE_URL \
+            cargohib=api:ci
           for attempt in {1..15}; do
-            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$API_BASE_URL/clients/1" || true)
-            if [ "$STATUS" != "000" ]; then
-              echo "Server is up and running, nice!"
-              exit 0
-            fi
-            echo "Attempt $attempt: HTTP $STATUS"
-            sleep 1
-          done
-          echo "Server failed to start. Check server.log for details."
-          cat server.log
-          exit 1
+             STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$API_BASE_URL/clients/1" || true)
+             if [ "$STATUS" != "000" ]; then
+               echo "Server is up and running, nice!"
+               exit 0
+             fi
+             echo "Attempt $attempt: HTTP $STATUS"
+             sleep 1
+           done
 
       # Run the integration tests using pytest and generate a JUnit XML report for the test results.
       - name: Run integration tests
         shell: bash
         run: pytest "$TEST_PATH" -v -rA --junitxml=integration-tests-report.xml | tee pytest-output.txt
+
+      # Show what the API printed if anything went wrong
+      - name: API container logs
+        if: failure()
+        run: docker logs cargohub-api || true
 
       # Filter results and add to respective passed and fail files
       # Passed: passed-tests.md
