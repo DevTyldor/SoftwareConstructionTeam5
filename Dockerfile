@@ -1,9 +1,9 @@
 FROM python:3.11-slim
 
 # Print logs right away so the docker logs can show them
-# Work from the project root inside the container
-ENV PYTHONUNBUFFERED = 1
+ENV PYTHONUNBUFFERED=1
 
+# Work from the project root inside the container
 WORKDIR /app
 
 # Install the requirements first
