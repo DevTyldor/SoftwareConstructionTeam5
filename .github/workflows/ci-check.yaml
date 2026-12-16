@@ -240,7 +240,7 @@ jobs: # Linter
         run: |
           docker run -d --name cargohub-api --network host \
             -e DATABASE_URL \
-            cargohib=api:ci
+            cargohub=api:ci
           for attempt in {1..15}; do
              STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$API_BASE_URL/clients/1" || true)
              if [ "$STATUS" != "000" ]; then
@@ -250,6 +250,9 @@ jobs: # Linter
              echo "Attempt $attempt: HTTP $STATUS"
              sleep 1
            done
+           echo "Server failed to start. Container logs:"
+           docker logs cargohub-api
+           exit 1
 
       # Run the integration tests using pytest and generate a JUnit XML report for the test results.
       - name: Run integration tests
