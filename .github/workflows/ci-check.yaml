@@ -63,6 +63,9 @@ jobs: # Linter
     outputs:
       passed: ${{ steps.results.outputs.passed }}
       failed: ${{ steps.results.outputs.failed }}
+    env:
+      # fake database app/database.py only checks that this is filled in
+      DATABASE_URL: postgresql://fake:fake@localhost:5432/fake
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
