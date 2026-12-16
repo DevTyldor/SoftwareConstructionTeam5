@@ -38,7 +38,7 @@ jobs: # Linter
   source-branch:
     name: Source branch
     if: github.base_ref == 'main'
-    runs-on: ubuntu-24.02
+    runs-on: ubuntu-24.04
     timeout-minutes: 1
     steps:
       - name: Check that the PR comes from dev
