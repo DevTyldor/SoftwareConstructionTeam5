@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 
 from app.auth import check_access
 from app.database import get_connection
-from app.models.shipment_items import ShipmentItemRowIn
+from app.models.shipments import ShipmentIn
+from app.models.shipment_items import ShipmentItemIn
 from app.rows import row_to_json, rows_to_json
 
 router = APIRouter(prefix="/api/v1/shipment_items", dependencies=[Depends(check_access)])
