@@ -8,7 +8,7 @@ on:
   pull_request:
     branches: [dev, main]
   push:
-    branches: [dev]
+    branches: [dev, docker-cd] # i can use docker-cd to trigger temporareily
   workflow_dispatch:
     # inputs:
     #   suite:
@@ -323,6 +323,61 @@ jobs: # Linter
         with:
           file-path: failed-tests.md
           comment-tag: failed-tests
+
+  # Only after 100% of thee tests passed and only on merges/pushes, push the tested image to ghcr.io and save the digest for CD
+  publish:
+    name: Publish image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    needs: [unit-tests, integration-tests]
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - name: Download image
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-image
+          path: ${{ runner.temp }}
+
+      - name: Load image
+        run: docker load -i "$RUNNER_TEMP/cargohub-image.tar"
+
+      - name: Log in to ghcr
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image to ghcr and save digest
+        id: push
+        run: |
+          REPO="ghcr.io/${GITHUB_REPOSITORY}"
+          docker tag cargohub-api:ci "$REPO:sha-$GITHUB_SHA"
+          docker tag cargohub-api:ci "$REPO:$GITHUB_REF_NAME"
+          docker push "$REPO:sha-$GITHUB_SHA"
+          docker push "$REPO:$GITHUB_REF_NAME"
+          # get the digest of the image and make CD deploy it
+          DIGEST=$(docker buildx imagetools inspect "$REPO:sha-$GITHUB_SHA" --format '{{.Manifest.Digest}}')
+          IMAGE="$REPO@$DIGEST"
+          echo "Pushed $IMAGE"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+          printf '%s\n' "$IMAGE" > image-digest.txt
+          echo "**Image:** \`$IMAGE\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # CD is a separate workflow, so it reads the digest from this artifact
+      - name: Upload digest for CD
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-digest
+          path: image-digest.txt
+          retention-days: 7
+
+  
   notify:
     name: Discord notifier
     runs-on: ubuntu-24.04
