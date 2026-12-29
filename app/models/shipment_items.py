@@ -19,3 +19,12 @@ class ShipmentItemIn(SQLModel):
 
     item_id: int = Field(gt=0)
     amount: int = Field(gt=0)
+    
+# body van POST/PUT /shipment_items
+class ShipmentItemRowIn(SQLModel):
+    # geen extra velden en "5" is geen int
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    shipment_id: int = Field(gt=0)
+    item_id: int = Field(gt=0)
+    amount: int = Field(gt=0)
