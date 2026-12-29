@@ -4,6 +4,7 @@ from datetime import datetime
 
 from pydantic import ConfigDict, field_validator
 from sqlmodel import Field, SQLModel
+from app.models.shipment_items import ShipmentItemIn
 
 
 class ShipmentBase(SQLModel):
@@ -32,6 +33,7 @@ class ShipmentIn(ShipmentBase):
 
     created_at: str | None = None
     updated_at: str | None = None
+    items: list[ShipmentItemIn] | None = None
 
     @field_validator("*")
     def check_not_empty(cls, value):
