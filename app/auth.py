@@ -53,3 +53,5 @@ def check_access(request: Request, api_key: str = Security(api_key_header), conn
 
     if not is_allowed(permission, request.method):
         raise HTTPException(status_code=403, detail="Access denied to this resource.")
+
+    return user
