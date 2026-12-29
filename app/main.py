@@ -4,6 +4,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.database import get_connection
+from app.endpoints import audit
 from app.endpoints import clients
 from app.endpoints import inventories
 from app.endpoints import item_groups
@@ -33,6 +34,7 @@ app.include_router(orders.router)
 app.include_router(clients.router)
 app.include_router(shipments.router)
 app.include_router(reports.router)
+app.include_router(audit.router)
 
 
 # FastAPI geeft standaard 422 maar onze API geeft 400
