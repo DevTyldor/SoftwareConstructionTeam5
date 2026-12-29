@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Response
 from psycopg.errors import UniqueViolation
 
+from app.audit import add_audit_row
 from app.auth import check_access
 from app.database import get_connection
 from app.models.inventories import InventoryIn
@@ -25,7 +26,7 @@ def get_inventories(connection=Depends(get_connection)):
     return rows_to_json(rows)
 
 
-def update_inventory(connection, inventory):
+def update_inventory(connection, user, inventory, existing):
     sql = """
         UPDATE inventories
         SET quantity_on_hand = %s,
@@ -34,6 +35,7 @@ def update_inventory(connection, inventory):
             quantity_allocated = COALESCE(%s, quantity_allocated),
             created_at = %s, updated_at = %s
         WHERE item_id = %s AND location_id = %s
+        RETURNING *
     """
     now = get_timestamp()
     values = (
@@ -46,11 +48,17 @@ def update_inventory(connection, inventory):
         inventory.item_id,
         inventory.location_id,
     )
-    connection.execute(sql, values)
+    updated = connection.execute(sql, values).fetchone()
+
+    action = "inventory updated"
+    add_audit_row(connection, user, action, updated, "quantity_on_hand", existing["quantity_on_hand"])
+    add_audit_row(connection, user, action, updated, "quantity_expected", existing["quantity_expected"])
+    add_audit_row(connection, user, action, updated, "quantity_ordered", existing["quantity_ordered"])
+    add_audit_row(connection, user, action, updated, "quantity_allocated", existing["quantity_allocated"])
 
 
 @router.post("")
-def add_inventory(inventory: InventoryIn, connection=Depends(get_connection)):
+def add_inventory(inventory: InventoryIn, user=Depends(check_access), connection=Depends(get_connection)):
     sql = "SELECT id FROM items WHERE id = %s"
     item = connection.execute(sql, (inventory.item_id,)).fetchone()
     if item is None:
@@ -61,10 +69,10 @@ def add_inventory(inventory: InventoryIn, connection=Depends(get_connection)):
     if location is None:
         raise HTTPException(status_code=404)
 
-    sql = "SELECT item_id FROM inventories WHERE item_id = %s AND location_id = %s"
+    sql = "SELECT * FROM inventories WHERE item_id = %s AND location_id = %s FOR UPDATE"
     existing = connection.execute(sql, (inventory.item_id, inventory.location_id)).fetchone()
     if existing is not None:
-        update_inventory(connection, inventory)
+        update_inventory(connection, user, inventory, existing)
         return Response(status_code=201)
 
     quantity_expected = inventory.quantity_expected
@@ -87,6 +95,7 @@ def add_inventory(inventory: InventoryIn, connection=Depends(get_connection)):
             quantity_ordered, quantity_allocated, created_at, updated_at
         )
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        RETURNING *
     """
     values = (
         inventory.item_id,
@@ -99,8 +108,14 @@ def add_inventory(inventory: InventoryIn, connection=Depends(get_connection)):
         now,
     )
     try:
-        connection.execute(sql, values)
+        created = connection.execute(sql, values).fetchone()
     except UniqueViolation:
         raise HTTPException(status_code=409)
+
+    action = "inventory created"
+    add_audit_row(connection, user, action, created, "quantity_on_hand", None)
+    add_audit_row(connection, user, action, created, "quantity_expected", None)
+    add_audit_row(connection, user, action, created, "quantity_ordered", None)
+    add_audit_row(connection, user, action, created, "quantity_allocated", None)
 
     return Response(status_code=201)

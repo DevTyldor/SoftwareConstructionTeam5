@@ -47,9 +47,15 @@ def check_access(request: Request, api_key: str = Security(api_key_header), conn
     if resource == "reports":
         resource = request.url.path.split("/")[4]
 
+    # /api/v2/audit/inventory | heeft dezelfde rechten als inventories
+    if resource == "audit":
+        resource = "inventories"
+
     permission = get_permission(connection, user["app"], resource)
     if permission is None:
         raise HTTPException(status_code=403, detail="Access denied to this resource.")
 
     if not is_allowed(permission, request.method):
         raise HTTPException(status_code=403, detail="Access denied to this resource.")
+
+    return user

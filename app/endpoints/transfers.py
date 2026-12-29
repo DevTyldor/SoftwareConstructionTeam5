@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 
+from app.audit import add_audit_row
 from app.auth import check_access
 from app.database import get_connection
 from app.models.transfers import TransferIn
@@ -168,7 +169,22 @@ def get_needed_amounts(connection, transfer_id):
     return needed
 
 
-def add_stock(connection, item_id, location_id, amount, now):
+def remove_stock(connection, user, item_id, location_id, amount, now):
+    sql = """
+        UPDATE inventories
+        SET quantity_on_hand = quantity_on_hand - %s, updated_at = %s
+        WHERE item_id = %s AND location_id = %s
+        RETURNING *
+    """
+    updated = connection.execute(sql, (amount, now, item_id, location_id)).fetchone()
+
+    old_value = updated["quantity_on_hand"] + amount
+    add_audit_row(connection, user, "transfer committed", updated, "quantity_on_hand", old_value)
+
+
+def add_stock(connection, user, item_id, location_id, amount, now):
+    action = "transfer committed"
+
     sql = "SELECT item_id FROM inventories WHERE item_id = %s AND location_id = %s"
     inventory = connection.execute(sql, (item_id, location_id)).fetchone()
 
@@ -179,19 +195,29 @@ def add_stock(connection, item_id, location_id, amount, now):
                 quantity_ordered, quantity_allocated, created_at, updated_at
             )
             VALUES (%s, %s, %s, 0, 0, 0, %s, %s)
+            RETURNING *
         """
-        connection.execute(sql, (item_id, location_id, amount, now, now))
+        created = connection.execute(sql, (item_id, location_id, amount, now, now)).fetchone()
+
+        add_audit_row(connection, user, action, created, "quantity_on_hand", None)
+        add_audit_row(connection, user, action, created, "quantity_expected", None)
+        add_audit_row(connection, user, action, created, "quantity_ordered", None)
+        add_audit_row(connection, user, action, created, "quantity_allocated", None)
     else:
         sql = """
             UPDATE inventories
             SET quantity_on_hand = quantity_on_hand + %s, updated_at = %s
             WHERE item_id = %s AND location_id = %s
+            RETURNING *
         """
-        connection.execute(sql, (amount, now, item_id, location_id))
+        updated = connection.execute(sql, (amount, now, item_id, location_id)).fetchone()
+
+        old_value = updated["quantity_on_hand"] - amount
+        add_audit_row(connection, user, action, updated, "quantity_on_hand", old_value)
 
 
 @router.put("/{transfer_id}/commit")
-def commit_transfer(transfer_id: int, connection=Depends(get_connection)):
+def commit_transfer(transfer_id: int, user=Depends(check_access), connection=Depends(get_connection)):
     if transfer_id <= 0:
         raise HTTPException(status_code=404)
 
@@ -220,15 +246,8 @@ def commit_transfer(transfer_id: int, connection=Depends(get_connection)):
 
     for item_id in needed:
         amount = needed[item_id]
-
-        sql = """
-            UPDATE inventories
-            SET quantity_on_hand = quantity_on_hand - %s, updated_at = %s
-            WHERE item_id = %s AND location_id = %s
-        """
-        connection.execute(sql, (amount, now, item_id, from_location_id))
-
-        add_stock(connection, item_id, to_location_id, amount, now)
+        remove_stock(connection, user, item_id, from_location_id, amount, now)
+        add_stock(connection, user, item_id, to_location_id, amount, now)
 
     sql = "UPDATE transfers SET transfer_status = %s, updated_at = %s WHERE row_no = %s"
     connection.execute(sql, ("Processed", now, transfer["row_no"]))
